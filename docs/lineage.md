@@ -48,6 +48,9 @@ CUDA libraries, adds about 5.9 GB more (`bench/run.py` measures this).
 | `force_ocr`, `disable_ocr` | off | off unless asked |
 | `use_llm` | off | off |
 | CUDA out-of-memory | error | one retry with every batch at 1 |
+| Model reuse | one model load per `marker` process | one load per 10 PDFs (`--reload-models-every`) |
+| `PYTORCH_CUDA_ALLOC_CONF` | unset | `expandable_segments:True` unless already set |
+| `UV_OFFLINE` | unset | `true` after the first environment check, so the worker reuses the resolved environment |
 | Extra package | — | `six`, which Marker imports but does not declare |
 
 Everything after Marker's output is the wrapper's own: copying only the

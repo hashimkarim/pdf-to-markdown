@@ -56,11 +56,17 @@ CONVERTERS: dict[str, dict] = {
     "marker2-fast": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "fast"}, "caches": [HUB / "models--datalab-to--indra-ocr"]},
     "marker2-fast-math": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "fast", "MARKER_CONFIG": '{"ocr_inline_math": true}'},
                           "caches": [HUB / "models--datalab-to--indra-ocr"]},
-    "marker2-balanced": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "balanced"}, "caches": [HUB / "models--datalab-to--indra-ocr"]},
+    # No NVIDIA container runtime here, so Surya's VLM runs on llama.cpp (Vulkan, NVIDIA device) instead of vLLM
+    "marker2-balanced-vulkan": {"env": MARKER2, "script": "marker2.py",
+                                "vars": {"MARKER_MODE": "balanced", "SURYA_INFERENCE_BACKEND": "llamacpp", "LLAMA_CPP_EXTRA_ARGS": "--device Vulkan1"},
+                                "caches": [HUB / "models--datalab-to--indra-ocr", HUB / "models--datalab-to--surya-ocr-2.5-gguf"]},
     "markitdown": {"env": uv("markitdown[pdf]==0.1.10"), "script": "markitdown_conv.py", "caches": []},
     "pymupdf4llm": {"env": uv("pymupdf4llm==2.3"), "script": "pymupdf4llm_conv.py", "caches": []},
     "docling": {"env": uv("docling==2.159.1"), "script": "docling_conv.py", "caches": [HUB / "models--docling-project--*", HUB / "models--ds4sd--*", HOME / ".EasyOCR"]},
     "mineru-basic": {"env": uv("mineru==4.4.6"), "script": "mineru_conv.py", "vars": {"MINERU_TIER": "basic"}, "caches": [HUB / "models--opendatalab--*", CACHE / "mineru", HOME / ".mineru"]},
+    # Rust port of Indra OCR (oar-ocr 0.12.0); OAR_BIN and OAR_MODELS point at the built binary and the v1.1.0 models
+    "oar-indra-math": {"env": [], "argv": ["python3", str(HERE / "converters" / "oar_indra.py"), "--input-dir", "{input}", "--output-dir", "{output}"],
+                       "binary": "OAR_BIN", "caches": [], "vars": {"OAR_MATH": "1"}},
     "mineru-standard": {"env": uv("mineru==4.4.6"), "script": "mineru_conv.py", "vars": {"MINERU_TIER": "standard"}, "caches": [HUB / "models--opendatalab--*", CACHE / "mineru", HOME / ".mineru"]},
     "fork": {"env": [*uv("pyyaml"), "--with-requirements", "{fork}/requirements.txt"], "script": "fork_conv.py", "caches": [HUB / "models--nlpconnect--vit-gpt2-image-captioning"]},
 }
@@ -85,11 +91,12 @@ def tree_pids(root: int) -> list[int]:
 
 
 def rss_mb(pids: list[int]) -> float:
+    """Resident plus swapped-out memory: on a machine under memory pressure RSS alone undercounts."""
     total = 0
     for pid in pids:
         try:
             for line in Path(f"/proc/{pid}/status").read_text().splitlines():
-                if line.startswith("VmRSS:"):
+                if line.startswith(("VmRSS:", "VmSwap:")):
                     total += int(line.split()[1])
         except OSError:
             pass
@@ -183,6 +190,7 @@ def main() -> int:
     env.update(spec.get("vars", {}))
     env["PYTHONUNBUFFERED"] = "1"
     env["FORK_DIR"] = str(fork)
+    env["BENCH_CORPUS"] = corpus
     if args.device == "cpu":  # hide the GPU from CUDA, PyTorch and onnxruntime alike
         env["CUDA_VISIBLE_DEVICES"] = ""
         env["TORCH_DEVICE"] = "cpu"
@@ -196,6 +204,7 @@ def main() -> int:
 
     print("$", " ".join(argv), flush=True)
     log = (out / "log.txt").open("w")
+    load_before = os.getloadavg()[0]
     started = time.perf_counter()
     process = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=HERE)
     sampler = Sampler(process.pid, gpu=args.device == "gpu")
@@ -225,9 +234,18 @@ def main() -> int:
     records = [json.loads(line) for line in timings.read_text().splitlines() if line.strip()]
     files = [r for r in records if "pdf" in r]
     expected = sorted(p.relative_to(input_dir).as_posix() for p in input_dir.rglob("*.pdf"))
-    produced = {r["pdf"] for r in files if not r.get("error") and (out / r["pdf"]).with_suffix(".md").exists()}
-    packages, env_mb = environment(env_cmd)
-    caches = {}
+    chars = {}
+    for pdf in expected:
+        md = (out / pdf).with_suffix(".md")
+        chars[pdf] = len(md.read_text(encoding="utf-8", errors="replace").strip()) if md.exists() else 0
+    errored = {r["pdf"] for r in files if r.get("error")}
+    produced = {pdf for pdf in expected if chars[pdf] > 0 and pdf not in errored}  # empty output is a failure
+    if "binary" in spec:  # a native program: its install size is the binary, plus models listed separately
+        packages, env_mb = {}, Path(env[spec["binary"]]).stat().st_size / 2**20
+        caches = {"models": round(int(subprocess.run(["du", "-skL", env["OAR_MODELS"]], capture_output=True, text=True).stdout.split()[0]) / 1024)}
+    else:
+        packages, env_mb = environment(env_cmd)
+        caches = {}
     for pattern in spec["caches"]:  # model weights on disk after the run, symlinks followed
         for path in sorted(Path(pattern.parent).glob(pattern.name)) if pattern.parent.exists() else []:
             kb = subprocess.run(["du", "-skL", str(path)], capture_output=True, text=True).stdout.split()[0]
@@ -243,11 +261,13 @@ def main() -> int:
         "peak_rss_mb": round(sampler.peak_rss),
         "peak_gpu_mb": round(sampler.peak_gpu) if sampler.base_gpu is not None else None,
         "env_mb": round(env_mb) if env_mb else None, "model_cache_mb": caches,
+        "load_average": [round(load_before, 1), round(os.getloadavg()[0], 1)],
         "per_file": {r["pdf"]: round(r["seconds"], 3) for r in files},
+        "chars": chars,
         "packages": packages,
     }
     (out / "run.json").write_text(json.dumps(summary, indent=1) + "\n")
-    print(json.dumps({k: v for k, v in summary.items() if k not in ("packages", "per_file", "failed")}, indent=1))
+    print(json.dumps({k: v for k, v in summary.items() if k not in ("packages", "per_file", "failed", "chars")}, indent=1))
     if summary["failed"]:
         print(f"failed: {len(summary['failed'])} files, e.g. {summary['failed'][:3]}")
     return 0 if returncode == 0 else 1

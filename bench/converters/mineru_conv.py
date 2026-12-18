@@ -1,7 +1,8 @@
 """MinerU 4.x through its stateless CLI: `mineru-kit parse <dir> --tier $MINERU_TIER`.
 
-One CLI call covers the whole corpus so models load once; MinerU does not
-report per-file times, so timings.jsonl records the batch total once.
+For the 210-page olmOCR sample one CLI call covers the corpus, so models load
+once and timings.jsonl records the batch total once. For other corpora each PDF
+gets its own call, so per-document times are real (and include model loading).
 """
 
 import argparse
@@ -31,9 +32,19 @@ def main() -> int:
             (flat / f"{name}.pdf").symlink_to(pdf)
             names[name] = pdf.relative_to(args.input_dir)
         out = Path(tmp) / "out"
-        started = time.perf_counter()
-        result = subprocess.run(["mineru-kit", "parse", str(flat), "-o", str(out), "--tier", tier])
-        total = time.perf_counter() - started
+        seconds = {}
+        returncode = 0
+        if os.environ.get("BENCH_CORPUS") == "olmocr":
+            started = time.perf_counter()
+            returncode = subprocess.run(["mineru-kit", "parse", str(flat), "-o", str(out), "--tier", tier]).returncode
+            seconds[next(iter(names))] = time.perf_counter() - started
+        else:
+            for name in names:
+                started = time.perf_counter()
+                code = subprocess.run(["mineru-kit", "parse", str(flat / f"{name}.pdf"), "-o", str(out / name), "--tier", tier]).returncode
+                seconds[name] = time.perf_counter() - started
+                returncode = returncode or code
+        total = sum(seconds.values())
         records = []
         for name, rel in names.items():
             dest = args.output_dir / rel.with_suffix(".md")
@@ -50,13 +61,12 @@ def main() -> int:
                         text = text.replace(f"{image_dir.name}/", f"{assets.name}/")
                 images = len(list(assets.iterdir())) if assets.is_dir() else 0
                 dest.write_text(text, encoding="utf-8")
-            records.append({"pdf": rel.as_posix(), "seconds": 0.0, "images": images, "error": error})
-        records[0]["seconds"] = total  # batch total; see docstring
+            records.append({"pdf": rel.as_posix(), "seconds": seconds.get(name, 0.0), "images": images, "error": error})
         with (args.output_dir / "timings.jsonl").open("w") as log:
             log.write(json.dumps({"setup_seconds": None, "batch_seconds": total}) + "\n")
             for record in records:
                 log.write(json.dumps(record) + "\n")
-    return result.returncode
+    return returncode
 
 
 if __name__ == "__main__":
