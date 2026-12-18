@@ -46,17 +46,19 @@ MARKER2 = uv("marker-pdf==2.2.1")
 CONVERTERS: dict[str, dict] = {
     "skill": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}"],
               "caches": [HOME / ".cache/datalab/models"]},
-    "skill-force-ocr": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}", "--force-ocr"],
+    "skill-force-ocr-batch16": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}", "--force-ocr", "--batch-size", "16"],
                         "caches": [HOME / ".cache/datalab/models"]},
+    **{f"skill-batch{n}": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}", "--batch-size", str(n)],
+                           "caches": [HOME / ".cache/datalab/models"]} for n in (4, 16, 64)},
     "marker2-no_ocr": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "no_ocr"}, "caches": []},
     "marker2-fast": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "fast"}, "caches": []},
     "marker2-balanced": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "balanced"}, "caches": []},
     "markitdown": {"env": uv("markitdown[pdf]==0.1.10"), "script": "markitdown_conv.py", "caches": []},
     "pymupdf4llm": {"env": uv("pymupdf4llm==2.3"), "script": "pymupdf4llm_conv.py", "caches": []},
     "docling": {"env": uv("docling==2.159.1"), "script": "docling_conv.py", "caches": []},
-    "mineru-pipeline": {"env": uv("mineru[core]==4.4.6"), "script": "mineru_conv.py", "vars": {"MINERU_BACKEND": "pipeline"}, "caches": []},
-    "mineru-vlm": {"env": uv("mineru[core]==4.4.6"), "script": "mineru_conv.py", "vars": {"MINERU_BACKEND": "vlm-transformers"}, "caches": []},
-    "fork": {"env": uv("-r", "{fork}/requirements.txt", "pyyaml"), "script": "fork_conv.py", "caches": []},
+    "mineru-basic": {"env": uv("mineru==4.4.6"), "script": "mineru_conv.py", "vars": {"MINERU_TIER": "basic"}, "caches": []},
+    "mineru-standard": {"env": uv("mineru==4.4.6"), "script": "mineru_conv.py", "vars": {"MINERU_TIER": "standard"}, "caches": []},
+    "fork": {"env": [*uv("pyyaml"), "--with-requirements", "{fork}/requirements.txt"], "script": "fork_conv.py", "caches": []},
 }
 
 
@@ -139,17 +141,33 @@ def environment(env_cmd: list[str]) -> tuple[dict[str, str], float | None]:
     return dict(sorted(info["packages"].items())), info["mb"]
 
 
+IMAGE_RE = re.compile(r"!\[[^\]]*\]\(\s*<?([^)>\s]+)")
+
+
+def count_images(md: Path) -> int:
+    """Image references in the Markdown that resolve to a file or carry inline data."""
+    if not md.exists():
+        return 0
+    count = 0
+    for target in IMAGE_RE.findall(md.read_text(encoding="utf-8", errors="replace")):
+        if target.startswith("data:image") or (md.parent / target.replace("%20", " ")).is_file():
+            count += 1
+    return count
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("converter", choices=sorted(CONVERTERS))
-    parser.add_argument("corpus", choices=["olmocr", "docs"])
+    parser.add_argument("corpus", help='"olmocr", "docs", or a directory of PDFs (named by its basename)')
     parser.add_argument("--device", choices=["cpu", "gpu"], default="gpu")
     parser.add_argument("--fork", type=Path, default=bench_dir() / "fork", help="checkout of the pdf-to-markdown fork")
     args = parser.parse_args()
 
     spec = CONVERTERS[args.converter]
-    input_dir = bench_dir() / args.corpus / "pdfs" if args.corpus == "olmocr" else bench_dir() / "docs"
-    out = bench_dir() / "runs" / args.corpus / f"{args.converter}-{args.device}"
+    corpora = {"olmocr": bench_dir() / "olmocr" / "pdfs", "docs": bench_dir() / "docs"}
+    input_dir = corpora.get(args.corpus) or Path(args.corpus).resolve()
+    corpus = args.corpus if args.corpus in corpora else input_dir.name
+    out = bench_dir() / "runs" / corpus / f"{args.converter}-{args.device}"
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
@@ -164,6 +182,8 @@ def main() -> int:
     if args.device == "cpu":  # hide the GPU from CUDA, PyTorch and onnxruntime alike
         env["CUDA_VISIBLE_DEVICES"] = ""
         env["TORCH_DEVICE"] = "cpu"
+        env["MINERU_DEVICE_MODE"] = "cpu"  # MinerU otherwise uses WebGPU over Vulkan, which ignores CUDA_VISIBLE_DEVICES
+        env["MINERU_LLAMA_CPP_BACKEND"] = "cpu"
     if "script" in spec:
         argv = [*env_cmd, "python", str(HERE / "converters" / spec["script"]),
                 "--input-dir", str(input_dir), "--output-dir", str(out)]
@@ -206,13 +226,13 @@ def main() -> int:
     caches = {str(path).replace(str(HOME), "~"): int(subprocess.run(["du", "-sk", str(path)], capture_output=True, text=True).stdout.split()[0]) / 1024
               for path in spec["caches"] if Path(path).exists()}
     summary = {
-        "converter": args.converter, "corpus": args.corpus, "device": args.device,
+        "converter": args.converter, "corpus": corpus, "device": args.device,
         "returncode": returncode, "wall_seconds": round(wall, 2),
         "setup_seconds": next((r["setup_seconds"] for r in records if "setup_seconds" in r), None),
         "convert_seconds": round(sum(r["seconds"] for r in files), 2),
         "files_expected": len(expected), "files_ok": len(produced),
         "failed": sorted(set(expected) - produced),
-        "images": sum(r["images"] for r in files),
+        "images": sum(count_images((out / pdf).with_suffix(".md")) for pdf in expected),
         "peak_rss_mb": round(sampler.peak_rss),
         "peak_gpu_mb": round(sampler.peak_gpu) if sampler.base_gpu is not None else None,
         "env_mb": round(env_mb) if env_mb else None, "model_cache_mb": caches,
