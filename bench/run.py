@@ -30,6 +30,8 @@ REPO = HERE.parent
 SKILL = REPO / "skills" / "convert-pdfs-to-markdown" / "scripts" / "convert.py"
 PY = "3.12"
 HOME = Path.home()
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache")
+HUB = Path(os.environ.get("HF_HOME") or CACHE / "huggingface") / "hub"
 
 
 def uv(*packages: str) -> list[str]:
@@ -45,20 +47,22 @@ MARKER2 = uv("marker-pdf==2.2.1")
 # script: adapter in converters/ (else argv); vars: extra environment; caches: model weights on disk
 CONVERTERS: dict[str, dict] = {
     "skill": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}"],
-              "caches": [HOME / ".cache/datalab/models"]},
+              "caches": [CACHE / "datalab/models"]},
     "skill-force-ocr-batch16": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}", "--force-ocr", "--batch-size", "16"],
-                        "caches": [HOME / ".cache/datalab/models"]},
+                        "caches": [CACHE / "datalab/models"]},
     **{f"skill-batch{n}": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}", "--batch-size", str(n)],
-                           "caches": [HOME / ".cache/datalab/models"]} for n in (4, 16, 64)},
-    "marker2-no_ocr": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "no_ocr"}, "caches": []},
-    "marker2-fast": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "fast"}, "caches": []},
-    "marker2-balanced": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "balanced"}, "caches": []},
+                           "caches": [CACHE / "datalab/models"]} for n in (4, 16, 64)},
+    "marker2-no_ocr": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "no_ocr"}, "caches": [HUB / "models--datalab-to--indra-ocr"]},
+    "marker2-fast": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "fast"}, "caches": [HUB / "models--datalab-to--indra-ocr"]},
+    "marker2-fast-math": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "fast", "MARKER_CONFIG": '{"ocr_inline_math": true}'},
+                          "caches": [HUB / "models--datalab-to--indra-ocr"]},
+    "marker2-balanced": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "balanced"}, "caches": [HUB / "models--datalab-to--indra-ocr"]},
     "markitdown": {"env": uv("markitdown[pdf]==0.1.10"), "script": "markitdown_conv.py", "caches": []},
     "pymupdf4llm": {"env": uv("pymupdf4llm==2.3"), "script": "pymupdf4llm_conv.py", "caches": []},
-    "docling": {"env": uv("docling==2.159.1"), "script": "docling_conv.py", "caches": []},
-    "mineru-basic": {"env": uv("mineru==4.4.6"), "script": "mineru_conv.py", "vars": {"MINERU_TIER": "basic"}, "caches": []},
-    "mineru-standard": {"env": uv("mineru==4.4.6"), "script": "mineru_conv.py", "vars": {"MINERU_TIER": "standard"}, "caches": []},
-    "fork": {"env": [*uv("pyyaml"), "--with-requirements", "{fork}/requirements.txt"], "script": "fork_conv.py", "caches": []},
+    "docling": {"env": uv("docling==2.159.1"), "script": "docling_conv.py", "caches": [HUB / "models--docling-project--*", HUB / "models--ds4sd--*", HOME / ".EasyOCR"]},
+    "mineru-basic": {"env": uv("mineru==4.4.6"), "script": "mineru_conv.py", "vars": {"MINERU_TIER": "basic"}, "caches": [HUB / "models--opendatalab--*", CACHE / "mineru", HOME / ".mineru"]},
+    "mineru-standard": {"env": uv("mineru==4.4.6"), "script": "mineru_conv.py", "vars": {"MINERU_TIER": "standard"}, "caches": [HUB / "models--opendatalab--*", CACHE / "mineru", HOME / ".mineru"]},
+    "fork": {"env": [*uv("pyyaml"), "--with-requirements", "{fork}/requirements.txt"], "script": "fork_conv.py", "caches": [HUB / "models--nlpconnect--vit-gpt2-image-captioning"]},
 }
 
 
@@ -223,8 +227,11 @@ def main() -> int:
     expected = sorted(p.relative_to(input_dir).as_posix() for p in input_dir.rglob("*.pdf"))
     produced = {r["pdf"] for r in files if not r.get("error") and (out / r["pdf"]).with_suffix(".md").exists()}
     packages, env_mb = environment(env_cmd)
-    caches = {str(path).replace(str(HOME), "~"): int(subprocess.run(["du", "-sk", str(path)], capture_output=True, text=True).stdout.split()[0]) / 1024
-              for path in spec["caches"] if Path(path).exists()}
+    caches = {}
+    for pattern in spec["caches"]:  # model weights on disk after the run, symlinks followed
+        for path in sorted(Path(pattern.parent).glob(pattern.name)) if pattern.parent.exists() else []:
+            kb = subprocess.run(["du", "-skL", str(path)], capture_output=True, text=True).stdout.split()[0]
+            caches[path.name] = round(int(kb) / 1024)
     summary = {
         "converter": args.converter, "corpus": corpus, "device": args.device,
         "returncode": returncode, "wall_seconds": round(wall, 2),
