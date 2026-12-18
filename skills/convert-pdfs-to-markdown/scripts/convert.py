@@ -30,6 +30,9 @@ CONSERVATIVE_BATCH_OPTIONS = (
 )
 HIGH_THROUGHPUT_BATCH_OPTIONS = ("ocr_error", "table_rec")
 PERSISTENT_HELPER = Path(__file__).with_name("marker_batch_sequential.py")
+# marker-pdf 1.10.1 imports six (renderers/markdown.py) without declaring it.
+# It used to arrive through markdownify, which dropped it in 1.2.
+MARKER_EXTRA_PACKAGES = ("six",)
 
 
 def collect_pdfs(inputs: list[Path]) -> list[tuple[Path, Path]]:
@@ -77,7 +80,8 @@ def env_flag(name: str) -> bool:
 
 
 def uvx_command(marker_package: str, executable: str, *args: str) -> list[str]:
-    return ["uvx", "--from", marker_package, executable, *args]
+    extras = [arg for package in MARKER_EXTRA_PACKAGES for arg in ("--with", package)]
+    return ["uvx", "--from", marker_package, *extras, executable, *args]
 
 
 def cuda_probe(marker_package: str) -> tuple[dict[str, object] | None, str]:

@@ -188,6 +188,13 @@ class ConverterTests(unittest.TestCase):
             self.assertTrue(convert.convert_persistent([(self.pdf, Path(self.pdf.name))], self.dest.parent,
                 False, convert.DEFAULT_MARKER_PACKAGE, 1, False, False, False, 10))
 
+    def test_marker_environment_includes_undeclared_six_import(self):
+        # marker-pdf 1.10.1 imports six but does not declare it; markdownify
+        # 1.2 stopped pulling it in, so a bare --from environment cannot import Marker.
+        command = convert.uvx_command(convert.DEFAULT_MARKER_PACKAGE, "python", "-V")
+        self.assertEqual(command[:5], ["uvx", "--from", convert.DEFAULT_MARKER_PACKAGE, "--with", "six"])
+        self.assertEqual(command[5:], ["python", "-V"])
+
     def test_invalid_ocr_options_fail_before_dependency_setup(self):
         self.cli("--disable-ocr", "--force-ocr", "--dry-run", expected=2)
 
