@@ -52,6 +52,9 @@ CONVERTERS: dict[str, dict] = {
                         "caches": [CACHE / "datalab/models"]},
     **{f"skill-batch{n}": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}", "--batch-size", str(n)],
                            "caches": [CACHE / "datalab/models"]} for n in (4, 16, 64)},
+    # Surya's own torch.compile + static KV cache switch, off by default upstream
+    "skill-batch16-compile": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}", "--batch-size", "16"],
+                              "vars": {"COMPILE_FOUNDATION": "true"}, "caches": [CACHE / "datalab/models"]},
     "marker2-no_ocr": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "no_ocr"}, "caches": [HUB / "models--datalab-to--indra-ocr"]},
     "marker2-fast": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "fast"}, "caches": [HUB / "models--datalab-to--indra-ocr"]},
     "marker2-fast-math": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "fast", "MARKER_CONFIG": '{"ocr_inline_math": true}'},
@@ -62,7 +65,8 @@ CONVERTERS: dict[str, dict] = {
                                 "caches": [HUB / "models--datalab-to--indra-ocr", HUB / "models--datalab-to--surya-ocr-2.5-gguf"]},
     "markitdown": {"env": uv("markitdown[pdf]==0.1.10"), "script": "markitdown_conv.py", "caches": []},
     "pymupdf4llm": {"env": uv("pymupdf4llm==2.3"), "script": "pymupdf4llm_conv.py", "caches": []},
-    "docling": {"env": uv("docling==2.159.1"), "script": "docling_conv.py", "caches": [HUB / "models--docling-project--*", HUB / "models--ds4sd--*", HOME / ".EasyOCR"]},
+    # onnxruntime lets Docling's automatic OCR choice use RapidOCR's ONNX models; its PyTorch weights do not load on torch 2.16
+    "docling": {"env": uv("docling==2.159.1", "onnxruntime==1.32.0"), "script": "docling_conv.py", "caches": [HUB / "models--docling-project--*", HUB / "models--ds4sd--*", HOME / ".EasyOCR"]},
     "mineru-basic": {"env": uv("mineru==4.4.6"), "script": "mineru_conv.py", "vars": {"MINERU_TIER": "basic"}, "caches": [HUB / "models--opendatalab--*", CACHE / "mineru", HOME / ".mineru"]},
     # Rust port of Indra OCR (oar-ocr 0.12.0); OAR_BIN and OAR_MODELS point at the built binary and the v1.1.0 models
     "oar-indra-math": {"env": [], "argv": ["python3", str(HERE / "converters" / "oar_indra.py"), "--input-dir", "{input}", "--output-dir", "{output}"],

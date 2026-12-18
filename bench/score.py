@@ -48,6 +48,12 @@ def link_candidate(run: Path, data: Path) -> str:
         target = dest / rel.parent / f"{rel.stem}_pg1_repeat1.md"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.symlink_to(md)
+    for pdf in (data / "pdfs").rglob("*.pdf"):  # a page without output scores as empty text
+        rel = pdf.relative_to(data / "pdfs")
+        target = dest / rel.parent / f"{rel.stem}_pg1_repeat1.md"
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("")
     return name
 
 
