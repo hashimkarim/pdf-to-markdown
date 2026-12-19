@@ -13,6 +13,7 @@ Stdlib only, Linux only (memory sampling reads /proc).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -140,7 +141,14 @@ class Sampler(threading.Thread):
 
 
 def environment(env_cmd: list[str]) -> tuple[dict[str, str], float | None]:
-    """Package versions and installed size (sum of every distribution's files) of the environment."""
+    """Package versions and installed size (sum of every distribution's files) of the environment.
+
+    Cached per environment command: stat-ing gigabytes of small files on a busy disk can outlast the conversion.
+    """
+    cache = bench_dir() / "envs" / f"{hashlib.sha256(json.dumps(env_cmd).encode()).hexdigest()[:16]}.json"
+    if cache.exists():
+        info = json.loads(cache.read_text())
+        return info["packages"], info["mb"]
     probe = ("import importlib.metadata as m, json, os\n"
              "size = 0\n"
              "for d in m.distributions():\n"
@@ -153,7 +161,10 @@ def environment(env_cmd: list[str]) -> tuple[dict[str, str], float | None]:
         info = json.loads(result.stdout.strip().splitlines()[-1])
     except (IndexError, json.JSONDecodeError):
         return {}, None
-    return dict(sorted(info["packages"].items())), info["mb"]
+    info["packages"] = dict(sorted(info["packages"].items()))
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(info) + "\n")
+    return info["packages"], info["mb"]
 
 
 IMAGE_RE = re.compile(r"!\[[^\]]*\]\(\s*<?([^)>\s]+)")
