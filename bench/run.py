@@ -32,7 +32,7 @@ SKILL = REPO / "skills" / "convert-pdfs-to-markdown" / "scripts" / "convert.py"
 PY = "3.12"
 HOME = Path.home()
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache")
-HUB = Path(os.environ.get("HF_HOME") or CACHE / "huggingface") / "hub"
+HUB = Path(os.environ.get("HF_HUB_CACHE") or Path(os.environ.get("HF_HOME") or CACHE / "huggingface") / "hub")
 
 
 def uv(*packages: str) -> list[str]:
@@ -209,7 +209,8 @@ def main() -> int:
     if args.device == "cpu":  # hide the GPU from CUDA, PyTorch and onnxruntime alike
         env["CUDA_VISIBLE_DEVICES"] = ""
         env["TORCH_DEVICE"] = "cpu"
-        env["MINERU_DEVICE_MODE"] = "cpu"  # MinerU otherwise uses WebGPU over Vulkan, which ignores CUDA_VISIBLE_DEVICES
+        env["MINERU_DEVICE_MODE"] = "cpu"
+        env["MINERU_MODEL_ONNX_DEVICE"] = "cpu"  # else MinerU's ONNX models use WebGPU over Vulkan, which ignores CUDA_VISIBLE_DEVICES
         env["MINERU_LLAMA_CPP_BACKEND"] = "cpu"
     if "script" in spec:
         argv = [*env_cmd, "python", str(HERE / "converters" / spec["script"]),
