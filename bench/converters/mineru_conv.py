@@ -41,7 +41,8 @@ def main() -> int:
         else:
             for name in names:
                 started = time.perf_counter()
-                code = subprocess.run(["mineru-kit", "parse", str(flat / f"{name}.pdf"), "-o", str(out / name), "--tier", tier]).returncode
+                # a dot in -o ("resnet-1512.03385v1") makes MinerU write one file there instead of a folder
+                code = subprocess.run(["mineru-kit", "parse", str(flat / f"{name}.pdf"), "-o", str(out / name.replace(".", "_")), "--tier", tier]).returncode
                 seconds[name] = time.perf_counter() - started
                 returncode = returncode or code
         total = sum(seconds.values())

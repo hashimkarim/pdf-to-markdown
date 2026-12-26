@@ -37,13 +37,20 @@ def accuracy_table() -> str:
     return "\n".join(rows)
 
 
+def files_ok(corpus: str, name: str, run: dict) -> int:
+    """Non-empty outputs, recounted: runs made before run.py checked for empty Markdown counted them as OK."""
+    if "chars" in run:
+        return sum(1 for pdf, n in run["chars"].items() if n > 0 and pdf not in run.get("failed", []))
+    return sum(1 for md in (bench_dir() / "runs" / corpus / name).rglob("*.md") if md.read_text(errors="replace").strip())
+
+
 def resource_table(corpus: str) -> str:
     runs = load_runs(corpus)
     rows = ["| Run | Files OK | Wall time | Conversion time | Images | Peak RAM | Peak GPU memory | Python env | Model weights |",
             "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for name, run in runs.items():
         weights = sum(run.get("model_cache_mb", {}).values())
-        rows.append(f"| {name} | {run['files_ok']}/{run['files_expected']} | {run['wall_seconds']:.0f} s | {run['convert_seconds']:.0f} s | "
+        rows.append(f"| {name} | {files_ok(corpus, name, run)}/{run['files_expected']} | {run['wall_seconds']:.0f} s | {run['convert_seconds']:.0f} s | "
                     f"{run['images']} | {mb(run['peak_rss_mb'])} | {mb(run['peak_gpu_mb'])} | {mb(run['env_mb'])} | {mb(weights)} |")
     return "\n".join(rows)
 
@@ -72,3 +79,7 @@ if __name__ == "__main__":
     print(resource_table("docs"))
     print("\n## Per-document conversion time\n")
     print(per_doc_table())
+    print("\n## Resources, two documents on CPU (paper and scan)\n")
+    print(resource_table("docs-small"))
+    print("\n## Resources, ten olmOCR-Bench pages on GPU (batch-size test)\n")
+    print(resource_table("sub10"))
