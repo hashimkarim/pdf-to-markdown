@@ -1,13 +1,15 @@
 #!/bin/bash
 # Same OCR pipeline, two implementations: Python indra-ocr 1.1.2 vs the Rust port in
 # oar-ocr 0.12.0 (which reproduces indra-ocr 1.1.2 with the v1.1.0 models). CPU only,
-# one page worker, 200 dpi, OCR mode (both ignore the text layer). Both are pinned to
-# the same CPU cores with taskset, so thread-pool sizes cannot differ in effect. Runs
+# 200 dpi, OCR mode (both ignore the text layer). Both are pinned to the same CPU cores
+# with taskset and may use all of them: Rust through ONNX Runtime threads with one page
+# worker, Python through its --cores page parallelism. Runs
 # alternate N times per file; min and median are reported (the machine is shared).
 #   BENCH_DIR=... bench/rust/indra_python_vs_rust.sh <oar-binary> <runs> <cpu-list> <pdf>...
 # Models: hf download datalab-to/indra-ocr --revision v1.1.0 --local-dir $BENCH_DIR/rust/indra-v1.1.0
 set -euo pipefail
 OAR=$1; RUNS=$2; CPUS=$3; shift 3
+NCPU=$(taskset -c "$CPUS" nproc)
 MODELS=$BENCH_DIR/rust/indra-v1.1.0
 OUT=$BENCH_DIR/runs/indra-impl-cpus$CPUS
 mkdir -p "$OUT"; rm -f "$OUT/times.txt"
@@ -21,7 +23,7 @@ for pdf in "$@"; do
     /usr/bin/time -o "$OUT/t" -f "%e %M %U %S" taskset -c "$CPUS" "$OAR" indra "$pdf" --device cpu --workers 1 --dpi 200 \
       --model-dir "$MODELS" -o "$OUT/rust-$name" > /dev/null 2>&1
     echo "rust $name $(cat "$OUT/t")" >> "$OUT/times.txt"
-    /usr/bin/time -o "$OUT/t" -f "%e %M %U %S" taskset -c "$CPUS" "${PY[@]}" indra-ocr "$pdf" --mode ocr --cores 1 --dpi 200 \
+    /usr/bin/time -o "$OUT/t" -f "%e %M %U %S" taskset -c "$CPUS" "${PY[@]}" indra-ocr "$pdf" --mode ocr --cores "$NCPU" --dpi 200 \
       --model-dir "$MODELS" --out "$OUT/python-$name" > /dev/null 2>&1
     echo "python $name $(cat "$OUT/t")" >> "$OUT/times.txt"
   done

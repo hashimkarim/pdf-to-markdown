@@ -3,9 +3,9 @@
 Short answer: no. Rewriting this wrapper in Rust would buy almost nothing,
 because the time goes into model inference. A Rust engine built on
 Datalab's small ONNX models ("Indra", the models behind Marker 2's `fast`
-mode) already exists as an open-source crate. It would be much smaller to
-install, and faster per document on an idle multi-core CPU. But it does
-the same CPU work as the Python version, not less. It scored 59.0 on the
+mode) already exists as an open-source crate. It is much smaller to install and
+uses 20–50% less CPU time than the Python version, but given the same
+cores it finishes a document only about 10% sooner. It scored 59.0 on the
 olmOCR-Bench sample against 71.5 for the current skill, and it extracts no
 figures. Measurements
 are below; every number names the command that produced it. The machine is
@@ -48,26 +48,24 @@ start-up is all Python.
 [oar-ocr](https://github.com/greatv/oar-ocr) 0.12.0 (Apache-2.0) contains a
 Rust port of Indra OCR on `ort`. It reproduces `indra-ocr` 1.1.2 with the
 v1.1.0 models. That makes a like-for-like comparison possible: the same
-models and the same pipeline in Python and in Rust, on CPU, one page
-worker, 200 dpi, OCR mode. Both were pinned to the same four cores with
-`taskset`, so neither could use more of the machine than the other.
-Five alternating runs per document; wall time is the fastest run, CPU time
-is user plus system time of that run
-(`bench/rust/indra_python_vs_rust.sh <oar> 5 0-3 <pdf>...`):
+models and the same pipeline in Python and in Rust, on CPU, 200 dpi, OCR
+mode. Both were pinned to the same four cores with `taskset` and allowed to
+use all four: Rust through ONNX Runtime's threads with one page worker,
+Python through `--cores 4` page parallelism. Five alternating runs per
+document; wall time is the fastest run, CPU time is user plus system time
+of that run (`bench/rust/indra_python_vs_rust.sh <oar> 5 0-3 <pdf>...`):
 
 | Document | Python indra-ocr 1.1.2 | Rust oar-ocr 0.12.0 |
 | --- | --- | --- |
-| ResNet paper, 12 pages | 17.2 s wall (median 27.3 s), 15.6 s CPU, 745 MB | 5.3 s wall (median 13.6 s), 18.7 s CPU, 641 MB |
-| Scanned NACA report, 12 pages | 13.2 s wall (median 13.5 s), 11.7 s CPU, 558 MB | 5.9 s wall (median 10.3 s), 11.6 s CPU, 470 MB |
+| ResNet paper, 12 pages | 6.7 s wall (median 11.0 s), 25.1 s CPU, 709 MB | 6.2 s wall (median 9.3 s), 19.9 s CPU, 644 MB |
+| Scanned NACA report, 12 pages | 5.6 s wall (median 8.5 s), 19.8 s CPU, 536 MB | 5.1 s wall (median 8.4 s), 10.3 s CPU, 479 MB |
 
-**The Rust port is not doing less work.** Its CPU time is the same or a
-little higher. It finishes sooner because it keeps the four cores busy,
-while the Python reference runs with about one core busy (CPU time close
-to wall time). On a loaded machine the gap shrinks: the median runs, taken
-with other jobs competing for those cores, differ by 1.3–2×. So most of the
-speed-up is parallelism that a Python implementation could also get, not
-something only Rust can deliver. The machine was busy (load around 38), so
-the absolute times are noisy; the CPU-time comparison is the robust one.
+**Same cores, nearly the same wall time; less CPU in Rust.** Rust finishes
+about 10% sooner and spends 20–50% less CPU time, so it would pull ahead
+when many documents compete for the cores. An earlier run of this script
+limited Python to one core (`--cores 1`) while Rust used four; that made
+Rust look 2–3× faster, which was parallelism, not language. The machine
+was busy (load around 30), so the medians are noisy.
 
 The two outputs are 99% identical on the paper and 85% on the scan, by
 character-level similarity of the normalised Markdown (`difflib`). The
@@ -90,8 +88,8 @@ uv, a 5.9 GB environment and 3.3 GB of weights.
 
 Better:
 
-- **Faster single documents on an idle multi-core CPU**, about 2–3× on the
-  Indra OCR path. That comes from parallelism, not from doing less work.
+- **Less CPU per page**, 20–50% less on the Indra OCR path, though only
+  about 10% less wall time per document on the same cores.
 - **One self-contained binary** of about 80 MB plus about 100 MB of
   weights, against Python plus uv plus 9 GB today. This is the strongest
   argument.
@@ -105,8 +103,6 @@ Not better, or worse:
   equations and 2.0 on scanned math, against 70.9 and 60.9 for the current
   skill. Marker 2 `fast`, built on the same models, scored 65.7, and its
   layout model found no figures in the ResNet paper (`bench/RESULTS.md`).
-- **Throughput on a batch does not improve.** With the same CPU work per
-  page, a machine converting many documents at once finishes no sooner.
 - **The missing pieces are the hard part.** oar-ocr has no PDF text-layer
   path, which is what makes born-digital pages fast and exact. It has
   none of Marker's block processors or Markdown renderer, and no image

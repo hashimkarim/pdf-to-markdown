@@ -13,15 +13,20 @@ The row name is `<converter>-<device>`.
   olmOCR-Bench it scores 71.5 ± 2.3. MinerU 4.4.6's `standard` tier (79.3)
   and Marker 2.2.1 `balanced` (78.5) are clearly better; MinerU `basic`
   (73.8) is level within the error bars. MarkItDown (28.7), PyMuPDF4LLM
-  (37.7) and the pdf-to-markdown fork (38.0) are far behind, mostly because
-  they have no OCR and no equation model.
-- **Batch size 16 on a GPU is free speed.** Same score (71.5 ± 2.2), same
-  images, 2.6× faster on the five full documents (769 s against 1970 s, run
-  back to back) and 1.3× on ten pages. On a CPU it was 11% slower and used
-  15 GB of RAM instead of 9.6 GB. **The skill now defaults to 16 on a CUDA
+  (37.7) and the pdf-to-markdown fork (38.0) are far behind, losing most on
+  scans, equations and tables.
+- **Batch size 16 on a GPU is faster at no measured cost.** Same score on
+  the sample (71.5 ± 2.2), same images, 2.6× faster on the five full
+  documents (769 s against 1970 s, run back to back) and 1.3× on ten pages.
+  The text is not identical: on full documents the two outputs match at
+  0.86–1.0 word similarity, and on the Census report both recover the PDF's
+  own text layer equally well (word recall 0.921 against 0.927). On a CPU
+  the result was mixed (faster on the paper, slower on the scan, 11% slower
+  in total) and peak RAM rose from 9.6 GB to 15 GB. **The skill now defaults to 16 on a CUDA
   GPU with at least 7 GiB, and keeps 1 otherwise.**
 - **`--force-ocr` helps equation-heavy pages** (74.5 against 71.5 overall;
-  arXiv math 81.8 against 70.9) at about twice the time. It stays opt-in.
+  arXiv math 81.8 against 70.9) at 1.1–1.7× the conversion time (two
+  back-to-back pairs on ten pages). It stays opt-in.
 - **Figures:** Marker 2 `balanced` keeps far fewer images (31 against 73 on
   the full documents; the missed ones include plots, charts and diagrams),
   and Marker 2 `fast` keeps none. MinerU keeps fewer than the skill on full
@@ -61,6 +66,32 @@ scores: for example, olmOCR-Bench's published 76.1 for Marker 1.10.1 uses
 - `oar-indra-math-cpu` is the Rust port of Marker 2's OCR models, with math.
 - One page (`old_scans_math/1_pg72`) comes out empty from every skill
   variant, so they show 209/210 below.
+
+## Published, not reproduced
+
+Larger models that would not fit or were not run on an 8 GB GPU, with the
+scores their sources report on the **full** olmOCR-Bench. They are not
+comparable with the sample scores above, but they show where the state of
+the art is.
+
+| System | Overall | Source |
+| --- | --- | --- |
+| Chandra OCR 0.1.0 (Datalab) | 83.1 ± 0.9 | olmOCR README at the scorer commit |
+| Infinity-Parser 7B | 82.5 | olmOCR README at the scorer commit |
+| olmOCR v0.4.0 (Ai2, 7B) | 82.4 ± 1.1 | olmOCR README at the scorer commit |
+| PaddleOCR-VL | 80.0 ± 1.0 | olmOCR README at the scorer commit |
+| Marker 1.10.1, `force_ocr` | 76.1 ± 1.1 | olmOCR README at the scorer commit |
+| DeepSeek-OCR | 75.7 ± 1.0 | olmOCR README at the scorer commit |
+| MinerU 2.5.4 | 75.2 ± 1.1 | olmOCR README at the scorer commit |
+| Marker 2.2.1 `balanced` | 85.6 | Marker 2.2.1 README (vendor) |
+| Marker 2.2.1 `vllm` (Surya 2.5, 0.69B) | 83.7 | Marker 2.2.1 README (vendor) |
+| Marker 2.2.1 `fast` | 77.8 | Marker 2.2.1 README (vendor) |
+
+On this sample Marker 2 measured lower than its README claims: 78.5 for
+`balanced` and 65.7 for `fast`. The sample differs from the full set, and
+`balanced` here ran Surya 2.5 as quantised GGUF weights in `llama-server`
+rather than Datalab's vLLM setup, which may explain part of the gap; this
+benchmark does not separate the two causes.
 
 ## Speed and resources
 
@@ -145,9 +176,16 @@ size, which `run.py` now does once per environment.
 | Run | Files OK | Wall time | Conversion time | Images | Peak RAM | Peak GPU memory | Python env | Model weights |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | skill-batch16-compile-gpu | 0/10 | 21 s | 0 s | 0 | 2.3 GB | 7.4 GB | 5.8 GB | 3.2 GB |
-| skill-batch16-gpu | 10/10 | 144 s | 134 s | 3 | 3.2 GB | 5.7 GB | 5.8 GB | 3.2 GB |
+| skill-batch16-gpu | 10/10 | 222 s | 206 s | 3 | 3.5 GB | 5.7 GB | 5.8 GB | 3.2 GB |
 | skill-batch64-gpu | 10/10 | 213 s | 167 s | 3 | 3.5 GB | 6.6 GB | 5.8 GB | 3.2 GB |
+| skill-force-ocr-batch16-gpu | 10/10 | 256 s | 229 s | 3 | 3.5 GB | 5.7 GB | 5.8 GB | 3.2 GB |
 | skill-gpu | 10/10 | 187 s | 175 s | 3 | 3.4 GB | 4.1 GB | 5.8 GB | 3.2 GB |
+
+The table keeps only each run's latest repeat. The comparisons come from
+back-to-back pairs, with the load average at the start of each run:
+batch 1 then 16, 175 s and 134 s (load 2–4); forced OCR then plain, both at
+batch 16, 262 s and 154 s (load 22–28), then 229 s and 206 s (load 7–45,
+the plain run disturbed).
 
 The full documents are an arXiv paper (two columns, equations), a
 table-heavy Census report, a NIST slide deck, a 183-page NIST standard and
@@ -166,11 +204,15 @@ Notes on individual rows:
 
 - `skill-batch16-compile-gpu` turns on Surya's `torch.compile` path. It ran
   out of GPU memory on the first page at batch 16 on 8 GB.
-- `skill-batch64-gpu` was slower than 16 and peaked at 6.6 GB.
+- `skill-batch64-gpu` took 167 s against 160 s for batch 16 in the same
+  session, and peaked at 6.6 GB.
 - MinerU's GPU path (WebGPU over Vulkan) was slower than its CPU path on
   the scan in all three GPU runs (399–618 s against 174–181 s on CPU).
 - `marker2-balanced-vulkan-gpu` runs Surya 2.5 in `llama-server` (Vulkan
   build) on the NVIDIA GPU; its RAM figure includes that server.
+- MinerU's weights column on the full documents counts both tiers'
+  downloads (5.3 GB), because `mineru-standard` had run by then; the
+  `basic` tier alone downloaded 839 MB (its olmOCR row).
 
 ## Recommendations
 
@@ -179,11 +221,11 @@ Notes on individual rows:
    worker's existing out-of-memory retry at batch 1 still applies.
 2. **Keep `--force-ocr` opt-in, and suggest it for equation-heavy or
    scanned-math PDFs.** It gained 11 points on arXiv math and 4 on scanned
-   math, at about twice the conversion time.
+   math, at 1.1–1.7× the conversion time.
 3. **Consider MinerU `standard` as the engine.** It scored 7.8 points
    higher than the skill, ran 3.5× faster than the skill at batch 16 on the
    sample (814 s against 2819 s, at different machine loads), and needs a 622 MB environment rather
-   than 5.8 GB. Against it: fewer images on full documents (51 against 73),
+   than 5.8 GB (with weights, 5.9 GB against 9.0 GB). Against it: fewer images on full documents (51 against 73),
    a different output layout to adapt to, and its licence (Apache-2.0 with
    extra terms: a commercial licence above 100M monthly users or $20M
    monthly revenue, and online services must credit MinerU). This is an
