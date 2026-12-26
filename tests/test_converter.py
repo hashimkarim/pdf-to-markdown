@@ -197,7 +197,8 @@ class ConverterTests(unittest.TestCase):
 
     def batch_size_for(self, gpu, *extra):
         args = ["convert.py", str(self.pdf), "--output-dir", str(self.dest.parent), *extra]
-        with patch.object(sys, "argv", args), patch.object(convert.shutil, "which", return_value="uvx"), \
+        with patch.object(sys, "argv", args), patch.dict(convert.os.environ), \
+                patch.object(convert.shutil, "which", return_value="uvx"), \
                 patch.object(convert, "cuda_probe", return_value=(gpu, "")), \
                 patch.object(convert, "convert_persistent", return_value=True) as run:
             with contextlib.redirect_stdout(io.StringIO()):
@@ -211,6 +212,7 @@ class ConverterTests(unittest.TestCase):
         self.assertEqual(self.batch_size_for(laptop_8gb), 16)
         self.assertEqual(self.batch_size_for(small_gpu), 1)
         self.assertEqual(self.batch_size_for(cpu), 1)
+        self.assertEqual(self.batch_size_for(laptop_8gb, "--minimum-memory"), 1)
         self.assertEqual(self.batch_size_for(laptop_8gb, "--batch-size", "2"), 2)
 
     def test_invalid_ocr_options_fail_before_dependency_setup(self):

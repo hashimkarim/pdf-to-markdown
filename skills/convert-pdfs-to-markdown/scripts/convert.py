@@ -40,10 +40,12 @@ GPU_BATCH_SIZE = 16
 GPU_BATCH_MIN_GIB = 7
 
 
-def default_batch_size(gpu: dict[str, object]) -> int:
+def default_batch_size(gpu: dict[str, object], minimum_memory: bool) -> int:
     """Batch size when --batch-size is not given, from the CUDA probe."""
     memory = gpu.get("memory_gib") or 0
-    return GPU_BATCH_SIZE if gpu.get("available") and memory >= GPU_BATCH_MIN_GIB else 1
+    if minimum_memory or not gpu.get("available") or memory < GPU_BATCH_MIN_GIB:
+        return 1
+    return GPU_BATCH_SIZE
 
 
 def collect_pdfs(inputs: list[Path]) -> list[tuple[Path, Path]]:
@@ -285,7 +287,7 @@ def main() -> int:
         help=(
             "batch size for layout, detection, recognition, and equation "
             f"stages (default: {GPU_BATCH_SIZE} on a CUDA GPU with at least "
-            f"{GPU_BATCH_MIN_GIB} GiB, otherwise 1)"
+            f"{GPU_BATCH_MIN_GIB} GiB, otherwise and with --minimum-memory 1)"
         ),
     )
     parser.add_argument(
@@ -388,7 +390,7 @@ def main() -> int:
         print(f"CUDA: unavailable; PyTorch {gpu['torch']} will use the upstream default device", flush=True)
 
     if args.batch_size is None:
-        args.batch_size = default_batch_size(gpu)
+        args.batch_size = default_batch_size(gpu, args.minimum_memory)
 
     # The probe above materializes and validates the exact uv environment.
     # Reusing it offline avoids resolving the same dependency graph once per

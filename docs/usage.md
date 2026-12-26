@@ -53,10 +53,10 @@ checkout path is embedded in the scripts.
 | Option | Purpose |
 | --- | --- |
 | `--force` | Regenerate an existing reading copy; inspect hand edits first |
-| `--force-ocr` | OCR every page when the embedded character map/text is defective; also improves equation-heavy papers at about twice the time |
+| `--force-ocr` | OCR every page when the embedded character map/text is defective; also improves equation-heavy papers at 1.1–1.7× the time |
 | `--require-gpu` | Fail if the pinned environment cannot use CUDA |
 | `--minimum-memory` | Also constrain OCR-error and table-recognition batches |
-| `--batch-size N` | Set the four constrained batch sizes; default 16 on a CUDA GPU with at least 7 GiB, otherwise 1 |
+| `--batch-size N` | Set the four constrained batch sizes; default 16 on a CUDA GPU with at least 7 GiB, otherwise (and with `--minimum-memory`) 1 |
 | `--reload-models-every N` | Reload after N sequential PDFs; default 10 |
 | `--legacy-per-document` | Load a new model process per PDF for diagnosis |
 | `--disable-ocr` | Explicitly rough text-layer fallback, unsuitable for scans |

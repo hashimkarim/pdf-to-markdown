@@ -42,7 +42,7 @@ CUDA libraries, adds about 5.9 GB more (`bench/run.py` measures this).
 
 | Setting | Marker default | Wrapper |
 | --- | --- | --- |
-| `layout_batch_size`, `detection_batch_size`, `recognition_batch_size`, `equation_batch_size` | Surya's per-device defaults (recognition: 256 on CUDA, 32 on CPU) | 1 (`--batch-size`) |
+| `layout_batch_size`, `detection_batch_size`, `recognition_batch_size`, `equation_batch_size` | Surya's per-device defaults (recognition: 256 on CUDA, 32 on CPU) | 16 on a CUDA GPU with at least 7 GiB, otherwise 1 (`--batch-size`) |
 | `ocr_error_batch_size`, `table_rec_batch_size` | per-device defaults | unchanged; 1 with `--minimum-memory` |
 | `disable_multiprocessing` | off | on |
 | `force_ocr`, `disable_ocr` | off | off unless asked |
@@ -60,7 +60,8 @@ rows), rollback-safe replacement of existing output, and the
 `<name>.source.json` provenance record.
 
 Batch sizes change speed and memory use, not which stages run. The
-benchmark (`bench/RESULTS.md`) measures what the batch size of 1 costs.
+benchmark (`bench/RESULTS.md`) measured batch 16 against 1 before the
+default changed.
 
 ## Licences
 

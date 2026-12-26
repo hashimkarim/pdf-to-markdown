@@ -40,7 +40,7 @@ sizes change throughput and memory use, not which extraction stages run.
 - Use `--force --force-ocr` for a demonstrated corrupt character map or bad
   embedded text layer. Do not force OCR across a corpus without a reason.
   Equation-heavy papers are one: forced OCR recognised arXiv equations
-  markedly better in the benchmark, at about twice the conversion time.
+  markedly better in the benchmark, at 1.1–1.7× the conversion time.
 - Existing Markdown is skipped. `--force` requests regeneration; failed
   conversion preserves the previous output. Inspect any hand edits first.
 - `--legacy-per-document` starts a fresh model process per PDF for diagnosis.
