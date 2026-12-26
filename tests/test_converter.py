@@ -195,6 +195,24 @@ class ConverterTests(unittest.TestCase):
         self.assertEqual(command[:5], ["uvx", "--from", convert.DEFAULT_MARKER_PACKAGE, "--with", "six"])
         self.assertEqual(command[5:], ["python", "-V"])
 
+    def batch_size_for(self, gpu, *extra):
+        args = ["convert.py", str(self.pdf), "--output-dir", str(self.dest.parent), *extra]
+        with patch.object(sys, "argv", args), patch.object(convert.shutil, "which", return_value="uvx"), \
+                patch.object(convert, "cuda_probe", return_value=(gpu, "")), \
+                patch.object(convert, "convert_persistent", return_value=True) as run:
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(convert.main(), 0)
+        return run.call_args.args[4]
+
+    def test_default_batch_size_follows_the_device(self):
+        laptop_8gb = {"available": True, "torch": "2.8", "device": "GPU", "memory_gib": 7.67}
+        small_gpu = {**laptop_8gb, "memory_gib": 3.8}
+        cpu = {"available": False, "torch": "2.8", "device": None, "memory_gib": None}
+        self.assertEqual(self.batch_size_for(laptop_8gb), 16)
+        self.assertEqual(self.batch_size_for(small_gpu), 1)
+        self.assertEqual(self.batch_size_for(cpu), 1)
+        self.assertEqual(self.batch_size_for(laptop_8gb, "--batch-size", "2"), 2)
+
     def test_invalid_ocr_options_fail_before_dependency_setup(self):
         self.cli("--disable-ocr", "--force-ocr", "--dry-run", expected=2)
 

@@ -33,6 +33,17 @@ PERSISTENT_HELPER = Path(__file__).with_name("marker_batch_sequential.py")
 # marker-pdf 1.10.1 imports six (renderers/markdown.py) without declaring it.
 # It used to arrive through markdownify, which dropped it in 1.2.
 MARKER_EXTRA_PACKAGES = ("six",)
+# Measured on an 8 GB laptop GPU (bench/RESULTS.md): batch 16 was 1.3-2.6x
+# faster than 1 with the same olmOCR-Bench score and peaked at 6.2 GB; on CPU
+# it was slower and used more RAM. Such a card reports about 7.7 GiB.
+GPU_BATCH_SIZE = 16
+GPU_BATCH_MIN_GIB = 7
+
+
+def default_batch_size(gpu: dict[str, object]) -> int:
+    """Batch size when --batch-size is not given, from the CUDA probe."""
+    memory = gpu.get("memory_gib") or 0
+    return GPU_BATCH_SIZE if gpu.get("available") and memory >= GPU_BATCH_MIN_GIB else 1
 
 
 def collect_pdfs(inputs: list[Path]) -> list[tuple[Path, Path]]:
@@ -270,10 +281,11 @@ def main() -> int:
     parser.add_argument(
         "--batch-size",
         type=int,
-        default=1,
+        default=None,
         help=(
             "batch size for layout, detection, recognition, and equation "
-            "stages (default: 1)"
+            f"stages (default: {GPU_BATCH_SIZE} on a CUDA GPU with at least "
+            f"{GPU_BATCH_MIN_GIB} GiB, otherwise 1)"
         ),
     )
     parser.add_argument(
@@ -320,7 +332,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    if args.batch_size < 1:
+    if args.batch_size is not None and args.batch_size < 1:
         parser.error("--batch-size must be at least 1")
     if args.reload_models_every < 1:
         parser.error("--reload-models-every must be at least 1")
@@ -374,6 +386,9 @@ def main() -> int:
         )
     else:
         print(f"CUDA: unavailable; PyTorch {gpu['torch']} will use the upstream default device", flush=True)
+
+    if args.batch_size is None:
+        args.batch_size = default_batch_size(gpu)
 
     # The probe above materializes and validates the exact uv environment.
     # Reusing it offline avoids resolving the same dependency graph once per

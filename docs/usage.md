@@ -53,17 +53,20 @@ checkout path is embedded in the scripts.
 | Option | Purpose |
 | --- | --- |
 | `--force` | Regenerate an existing reading copy; inspect hand edits first |
-| `--force-ocr` | OCR every page when the embedded character map/text is defective |
+| `--force-ocr` | OCR every page when the embedded character map/text is defective; also improves equation-heavy papers at about twice the time |
 | `--require-gpu` | Fail if the pinned environment cannot use CUDA |
 | `--minimum-memory` | Also constrain OCR-error and table-recognition batches |
-| `--batch-size N` | Set the four constrained batch sizes; default 1 |
+| `--batch-size N` | Set the four constrained batch sizes; default 16 on a CUDA GPU with at least 7 GiB, otherwise 1 |
 | `--reload-models-every N` | Reload after N sequential PDFs; default 10 |
 | `--legacy-per-document` | Load a new model process per PDF for diagnosis |
 | `--disable-ocr` | Explicitly rough text-layer fallback, unsuitable for scans |
 | `--marker-package SPEC` | Explicit version override; compatibility must be tested |
 
-The persistent worker retries a CUDA out-of-memory error once using all six
-batch sizes of one. This does not remove recognition stages. Run one converter
+The default batch size follows the device. On an 8 GB GPU, 16 converted the
+benchmark documents 1.3–2.6× faster than 1 with the same olmOCR-Bench score;
+on a CPU it was slower and used more RAM, so CPU runs keep 1
+([bench/RESULTS.md](../bench/RESULTS.md)). The persistent worker retries a CUDA
+out-of-memory error once using all six batch sizes of one. This does not remove recognition stages. Run one converter
 at a time; concurrent jobs compete for the same memory. The per-document
 diagnostic mode does not include that automatic retry.
 

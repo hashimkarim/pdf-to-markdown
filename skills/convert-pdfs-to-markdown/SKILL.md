@@ -29,8 +29,8 @@ full native pipeline: layout, text detection, selective OCR, equations, tables,
 images, and Markdown. The first real run may download packages and model weights.
 The writing skills and a conversion dry run need neither downloads nor a GPU.
 
-The default limits four model batches to one and keeps the pinned release's
-OCR-error/table defaults. It reuses models for ten documents at a time. Batch
+The default sets four model batches to 16 on a CUDA GPU with at least 7 GiB
+and to one otherwise, and keeps the pinned release's OCR-error/table defaults. It reuses models for ten documents at a time. Batch
 sizes change throughput and memory use, not which extraction stages run.
 
 - Add `--require-gpu` when CUDA is required. It checks the exact Marker environment.
@@ -39,6 +39,8 @@ sizes change throughput and memory use, not which extraction stages run.
   retries a document once with all batches set to one after a CUDA OOM.
 - Use `--force --force-ocr` for a demonstrated corrupt character map or bad
   embedded text layer. Do not force OCR across a corpus without a reason.
+  Equation-heavy papers are one: forced OCR recognised arXiv equations
+  markedly better in the benchmark, at about twice the conversion time.
 - Existing Markdown is skipped. `--force` requests regeneration; failed
   conversion preserves the previous output. Inspect any hand edits first.
 - `--legacy-per-document` starts a fresh model process per PDF for diagnosis.
