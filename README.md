@@ -32,8 +32,10 @@ That loses a lot in technical documents:
 | Source record | Checksum and settings per file | None |
 
 The trade-off: Marker downloads models on first use, and is much slower on
-a CPU than on a GPU. A measured benchmark is in progress; this table
-describes features, not scores.
+a CPU than on a GPU. On a 210-page sample of
+[olmOCR-Bench](https://huggingface.co/datasets/allenai/olmOCR-bench) this
+skill scores 71.5 and MarkItDown 28.7. Some converters score higher;
+[bench/RESULTS.md](bench/RESULTS.md) has the full comparison.
 
 ## Install
 
