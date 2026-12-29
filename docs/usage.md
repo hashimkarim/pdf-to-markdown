@@ -1,29 +1,42 @@
 # PDF conversion
 
-The bundled wrapper runs the full native pipeline from `marker-pdf==1.10.1`.
-It preserves the original PDF and creates a Markdown reading copy, extracted
-images, and a provenance record. It can run from the repository or from an
-installed skill folder; helpers resolve from their own location.
+The bundled wrapper keeps the original PDF and creates a Markdown reading copy,
+extracted images, and a provenance record. It can run from the repository or from
+an installed skill folder; helpers resolve from their own location.
+
+## What it converts with
+
+`--quality auto`, the default, takes `standard` on Linux x86-64, or `light` if less
+than 5 GB of memory is free or there are fewer than 4 processor threads. If
+`standard` fails on a file, that file is tried with `light`. On other systems, and
+if an option of the Python pipeline is given, it takes `python`.
+
+`light`, `standard` and `best` are programs of 54 to 74 MB from the releases of
+[marker-rs](https://github.com/hashimkarim/marker-rs) and
+[mineru-rs](https://github.com/hashimkarim/mineru-rs). They need glibc 2.28 or newer.
+The wrapper downloads a pinned release once, checks its SHA-256, and keeps it in
+`~/.cache/convert-pdfs-to-markdown` (`CONVERT_PDFS_CACHE` changes that). The programs
+download their models at the first run: 0.1 GB for `light`, 0.4 GB for `standard`,
+1.6 GB for `best`. `best` is meant for a graphics card with about 6 GB; without
+one it takes over a minute for each page.
+
+`--cpu-limit` keeps them to a share of the processor, 50% if not given, and other
+programs go first. With two threads for each core, 50% is one thread on every core.
+
+`python` runs the full pipeline of `marker-pdf==1.10.1` with `uvx`.
 
 ## Requirements
 
 - Python 3.10+ for the wrapper.
-- [uv, including uvx](https://docs.astral.sh/uv/getting-started/installation/), on PATH.
-- An environment compatible with the pinned Marker/PyTorch packages.
-- Network access for the first package and model downloads, and enough disk,
-  RAM, and optionally VRAM for the selected documents.
+- Network access for the first download.
+- For `python`: [uv, including uvx](https://docs.astral.sh/uv/getting-started/installation/),
+  on PATH, and an environment that fits the pinned Marker and PyTorch packages.
 
-The wrapper uses `uvx --from marker-pdf==1.10.1` to isolate conversion packages.
-It does not pip-install them into your project environment. Marker and its model
-weights are external dependencies with their own licenses and requirements;
-see the [upstream project](https://github.com/datalab-to/marker).
-
-The wrapper and its tests target Linux, macOS, and Windows. That does
-not establish full OCR compatibility or GPU acceleration on every platform.
-The GPU check specifically requires **CUDA**, not Apple MPS. Without
-`--require-gpu`, the wrapper permits the device behavior of the installed
-Marker/PyTorch environment; CPU execution can be much slower. Consult upstream
-support for your hardware rather than assuming the wrapper supplies drivers.
+For `python`, the wrapper uses `uvx` to isolate the packages and does not install
+them into your project environment. Its GPU check requires **CUDA**, not Apple MPS.
+Without `--require-gpu` it allows the processor, which can be much slower. The
+wrapper's tests run on Linux, macOS, and Windows; that does not show that OCR or a
+GPU works on every one of them.
 
 ## Preview and convert
 
@@ -52,8 +65,10 @@ checkout path is embedded in the scripts.
 
 | Option | Purpose |
 | --- | --- |
+| `--quality NAME` | `auto`, `light`, `standard`, `best` or `python` |
+| `--cpu-limit PERCENT` | Most of the processor to use, default 50; not for `python` |
 | `--force` | Regenerate an existing reading copy; inspect hand edits first |
-| `--force-ocr` | OCR every page when the embedded character map/text is defective; also improves equation-heavy papers at 1.1–1.7× the time |
+| `--force-ocr` | OCR every page when the embedded character map/text is defective; with `python` it also improves equation-heavy papers, at 1.1–1.7× the time |
 | `--require-gpu` | Fail if the pinned environment cannot use CUDA |
 | `--minimum-memory` | Also constrain OCR-error and table-recognition batches |
 | `--batch-size N` | Set the four constrained batch sizes; default 16 on a CUDA GPU with at least 7 GiB, otherwise (and with `--minimum-memory`) 1 |
@@ -62,7 +77,8 @@ checkout path is embedded in the scripts.
 | `--disable-ocr` | Explicitly rough text-layer fallback, unsuitable for scans |
 | `--marker-package SPEC` | Explicit version override; compatibility must be tested |
 
-The default batch size follows the device. On an 8 GB GPU, 16 converted the
+The options for batches, CUDA, reloading and the Marker package select `python`.
+Its default batch size follows the device. On an 8 GB GPU, 16 converted the
 benchmark documents 1.3–2.6× faster than 1 with the same olmOCR-Bench score;
 on a CPU it was slower and used more RAM, so CPU runs keep 1
 ([bench/RESULTS.md](../bench/RESULTS.md)). The persistent worker retries a CUDA
@@ -111,10 +127,10 @@ publication and reuse checks when the relevant evidence has not changed.
 
 ## Troubleshooting
 
-- **uvx missing:** install uv using its official instructions and reopen the shell.
+- **uvx missing:** only `python` needs it; install uv using its official instructions and reopen the shell.
 - **CUDA unavailable:** check the driver and PyTorch environment; omit the
   requirement only if CPU/other upstream-supported execution is acceptable.
-- **Out of memory:** use `--minimum-memory`, smaller documents, or a machine with
+- **Out of memory:** use `--quality light`, or with `python` `--minimum-memory`, smaller documents, or a machine with
   more memory. Do not turn off OCR silently.
 - **Corrupt text:** rerun the affected document with `--force --force-ocr` and
   compare source pages. Digital PDFs with good text do not need forced OCR.

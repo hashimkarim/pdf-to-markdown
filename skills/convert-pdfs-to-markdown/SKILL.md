@@ -13,7 +13,7 @@ and bundled script paths from this skill's own directory.
 ## Convert
 
 Use a maintained project converter when one exists and meets the task. Otherwise
-run this skill's bundled `scripts/convert.py` with Python 3.10+ and `uvx` on PATH:
+run this skill's bundled `scripts/convert.py` with Python 3.10+:
 
 ```bash
 python /path/to/this/skill/scripts/convert.py "papers" --output-dir "literature/markdown" --dry-run
@@ -22,36 +22,40 @@ python /path/to/this/skill/scripts/convert.py "papers" --output-dir "literature/
 
 Replace `/path/to/this/skill` with the directory containing this `SKILL.md` as
 reported by the host. It is not a literal installation path. Quote paths with
-spaces. No particular home directory, conda environment, or repository is needed.
+spaces. A dry run downloads nothing.
 
-The wrapper pins `marker-pdf==1.10.1` and runs documents sequentially with the
-full native pipeline: layout, text detection, selective OCR, equations, tables,
-images, and Markdown. The first real run may download packages and model weights.
-The writing skills and a conversion dry run need neither downloads nor a GPU.
+It picks what to convert with by the computer, and says what it took. Leave that
+to it unless there is a reason below.
 
-The default sets four model batches to 16 on a CUDA GPU with at least 7 GiB
-and to one otherwise, and keeps the pinned release's OCR-error/table defaults. It reuses models for ten documents at a time. Batch
-sizes change throughput and memory use, not which extraction stages run.
+| `--quality` | Take it when | Needs |
+| --- | --- | --- |
+| `light` | the computer is weak or busy, there are very many files, or several agents convert at once | up to 3 GB of memory |
+| `standard` | tables, equations or scans matter | up to 4.5 GB of memory, 4 processor threads |
+| `best` | `standard` got hard pages wrong and there is a graphics card | about 6 GB of graphics memory |
+| `python` | it is not Linux on x86-64, or an option of Marker 1.10.1 is needed | `uvx`; more memory; slow without a CUDA GPU |
 
-- Add `--require-gpu` when CUDA is required. It checks the exact Marker environment.
-  CPU conversion is allowed without that flag and can be substantially slower.
-- Use `--minimum-memory` after observed memory pressure. The persistent worker
-  retries a document once with all batches set to one after a CUDA OOM.
+On Linux x86-64 `auto` takes `standard`, or `light` if less than 5 GB of memory is
+free or there are fewer than 4 threads; if `standard` fails on a file, it tries
+that file with `light`. Elsewhere it takes `python`. The first run downloads the
+program (54 to 74 MB) and its models (0.1 to 1.6 GB).
+
+- `--cpu-limit PERCENT` (default 50) keeps the conversion to that part of the
+  processor, with low priority. Use 25 if the user is working on a small
+  computer, 100 if nobody waits for it. Not for `python`.
+- `light` misses most equations in scans. Take `standard` for papers with maths.
+- The models of `light` and `python` are Datalab's. Their licence excludes companies
+  with over 5 million US dollars in yearly revenue or funding, and competitors of
+  Datalab. Say so if the use looks commercial, and offer `standard`.
 - Use `--force --force-ocr` for a demonstrated corrupt character map or bad
   embedded text layer. Do not force OCR across a corpus without a reason.
-  Equation-heavy papers are one: forced OCR recognised arXiv equations
-  markedly better in the benchmark, at 1.1–1.7× the conversion time.
 - Existing Markdown is skipped. `--force` requests regeneration; failed
   conversion preserves the previous output. Inspect any hand edits first.
-- `--legacy-per-document` starts a fresh model process per PDF for diagnosis.
 - `--disable-ocr` is an explicitly rough text-layer fallback. Record that choice.
   Do not silently use it in place of full conversion.
-- A different Marker version requires an explicit, tested `--marker-package`
-  override. Newer major versions may not support this worker's API.
 
-Run one converter at a time. Review RAM/VRAM for long jobs using available OS
-tools; `nvidia-smi` is useful on NVIDIA systems but is not an installation check
-for every platform. Do not start simultaneous Marker jobs to accelerate a batch.
+Only for `python`: `--require-gpu`, `--minimum-memory` after memory pressure,
+`--batch-size`, `--legacy-per-document` and `--marker-package`; any of them
+selects it. Do not start several `python` or `best` runs at once.
 
 ## Check the result
 

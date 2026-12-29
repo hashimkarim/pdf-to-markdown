@@ -10,10 +10,25 @@ An agent skill that turns PDFs (papers, reports, manuals, scans) into
 Markdown your agent can read, with the figures pulled out as images and a
 record of exactly which PDF each file came from.
 
-It runs [Marker](https://github.com/datalab-to/marker) locally, pinned to
-marker-pdf 1.10.1, with its full pipeline: layout detection, OCR where the
-text layer is missing or broken, equations, tables and images. Nothing is
-uploaded anywhere.
+It is made to be light. It looks at the computer it runs on and picks one of
+these, and your agent can choose another:
+
+| `--quality` | Runs | Score | Five long documents | Memory |
+| --- | --- | --- | --- | --- |
+| `light` | [marker-rs](https://github.com/hashimkarim/marker-rs), `fast` | 65.9 | 23 s | 2.8 GB |
+| `standard` | [mineru-rs](https://github.com/hashimkarim/mineru-rs), `basic` | 73.1 | 7 min | 3.3 GB |
+| `best` | mineru-rs, `standard`; needs a graphics card | 80.0 | – | – |
+| `python` | [Marker](https://github.com/datalab-to/marker) 1.10.1, on an 8 GB GPU | 71.5 | 14 min | 8.4 GB |
+
+The score is out of 100, on 210 pages of
+[olmOCR-Bench](https://huggingface.co/datasets/allenai/olmOCR-bench). `light` and
+`standard` were measured on a 16-thread laptop without its graphics card, using
+half of the processor, which is their default limit. The five documents have 292
+pages together. The score of `best` is mineru-rs's own measurement.
+[bench/RESULTS.md](bench/RESULTS.md) has the details and other converters.
+
+`light`, `standard` and `best` are for Linux on x86-64 for now. Windows and macOS
+use `python`. Nothing is uploaded anywhere.
 
 ## Why not MarkItDown?
 
@@ -31,11 +46,8 @@ That loses a lot in technical documents:
 | Multi-column reading order | Layout model | Text-layer order |
 | Source record | Checksum and settings per file | None |
 
-The trade-off: Marker downloads models on first use, and is much slower on
-a CPU than on a GPU. On a 210-page sample of
-[olmOCR-Bench](https://huggingface.co/datasets/allenai/olmOCR-bench) this
-skill scores 71.5 and MarkItDown 28.7. Some converters score higher;
-[bench/RESULTS.md](bench/RESULTS.md) has the full comparison.
+The trade-off: models are downloaded on first use, and it is slower. MarkItDown
+scores 28.7 on the same pages and takes 26 s for all 210, where `light` takes 159.
 
 ## Install
 
@@ -49,8 +61,9 @@ npx skills add hashimkarim/convert-pdfs-to-markdown -g
 Or copy `skills/convert-pdfs-to-markdown` into your agent's skills folder,
 such as `~/.claude/skills/`.
 
-Converting needs Python 3.10+ and [uv](https://docs.astral.sh/uv/getting-started/installation/)
-(for `uvx`). A GPU is optional.
+Converting needs Python 3.10+. `--quality python` also needs
+[uv](https://docs.astral.sh/uv/getting-started/installation/) (for `uvx`). A GPU is
+optional.
 
 ## Use
 
@@ -77,5 +90,9 @@ where it started as the PDF step of a thesis workflow.
 
 ## License
 
-MIT. Marker and its model weights have their own licenses; see the
-[Marker repository](https://github.com/datalab-to/marker).
+MIT. The programs and models it downloads have their own licences. The models of
+`light` and `python` are Datalab's: free for personal use and research, but not for
+companies with more than 5 million US dollars in yearly revenue or funding, or
+for competitors of Datalab. `standard` and `best` are under
+[MinerU's licence](https://github.com/hashimkarim/mineru-rs/blob/main/LICENSE.md),
+which has a limit only for very large companies.

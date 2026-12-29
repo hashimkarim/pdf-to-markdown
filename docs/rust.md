@@ -1,5 +1,10 @@
 # Would a Rust version be better?
 
+> Written on 26 December 2026 about the pipeline of that time, Marker 1.10.1 (now
+> `--quality python`). Since then Marker 2 and MinerU have full Rust ports, and the
+> skill uses them: the gain came from their smaller models as much as from Rust.
+> See [../bench/RESULTS.md](../bench/RESULTS.md).
+
 Short answer: no. Rewriting this wrapper in Rust would buy almost nothing,
 because the time goes into model inference. A Rust engine built on
 Datalab's small ONNX models ("Indra", the models behind Marker 2's `fast`
