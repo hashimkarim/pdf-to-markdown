@@ -47,15 +47,18 @@ MARKER2 = uv("marker-pdf==2.2.1")
 # env: prefix that runs a command in the converter's pinned environment
 # script: adapter in converters/ (else argv); vars: extra environment; caches: model weights on disk
 CONVERTERS: dict[str, dict] = {
-    "skill": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}"],
+    "skill": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}", "--quality", "python"],
               "caches": [CACHE / "datalab/models"]},
-    "skill-force-ocr-batch16": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}", "--force-ocr", "--batch-size", "16"],
+    "skill-force-ocr-batch16": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}", "--quality", "python", "--force-ocr", "--batch-size", "16"],
                         "caches": [CACHE / "datalab/models"]},
-    **{f"skill-batch{n}": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}", "--batch-size", str(n)],
+    **{f"skill-batch{n}": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}", "--quality", "python", "--batch-size", str(n)],
                            "caches": [CACHE / "datalab/models"]} for n in (4, 16, 64)},
     # Surya's own torch.compile + static KV cache switch, off by default upstream
-    "skill-batch16-compile": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}", "--batch-size", "16"],
+    "skill-batch16-compile": {"env": SKILL_ENV, "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}", "--quality", "python", "--batch-size", "16"],
                               "vars": {"COMPILE_FOUNDATION": "true"}, "caches": [CACHE / "datalab/models"]},
+    # The small Rust programs that the skill downloads, with its own limit of half the processor
+    **{f"skill-{q}": {"env": [], "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}", "--quality", q],
+                      "caches": [CACHE / "convert-pdfs-to-markdown", HOME / ".mineru"]} for q in ("light", "standard")},
     "marker2-no_ocr": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "no_ocr"}, "caches": [HUB / "models--datalab-to--indra-ocr"]},
     "marker2-fast": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "fast"}, "caches": [HUB / "models--datalab-to--indra-ocr"]},
     "marker2-fast-math": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "fast", "MARKER_CONFIG": '{"ocr_inline_math": true}'},
@@ -260,7 +263,7 @@ def main() -> int:
         packages, env_mb = {}, Path(env[spec["binary"]]).stat().st_size / 2**20
         caches = {"models": round(int(subprocess.run(["du", "-skL", env["OAR_MODELS"]], capture_output=True, text=True).stdout.split()[0]) / 1024)}
     else:
-        packages, env_mb = environment(env_cmd)
+        packages, env_mb = environment(env_cmd) if env_cmd else ({}, None)
         caches = {}
     for pattern in spec["caches"]:  # model weights on disk after the run, symlinks followed
         for path in sorted(Path(pattern.parent).glob(pattern.name)) if pattern.parent.exists() else []:

@@ -1,6 +1,6 @@
 # Benchmark results
 
-Measured 18–26 December 2026 on one laptop: 16-core CPU, 30 GB RAM, NVIDIA
+Measured 18–29 December 2026 on one laptop: 16-core CPU, 30 GB RAM, NVIDIA
 RTX 4060 Laptop GPU (8 GB, reported as 7.67 GiB). How to reproduce, and what
 each column means: [README.md](README.md). Every table below is the output of
 `python3 bench/report.py`, after `python3 bench/run.py <converter> <corpus>
@@ -9,7 +9,16 @@ The row name is `<converter>-<device>`.
 
 ## Summary
 
-- **The skill's accuracy is mid-table.** On a 210-page sample of
+- **The skill now uses small Rust programs on Linux x86-64**, chosen by the
+  computer: `standard` (mineru-rs 4.5.6, tier `basic`) scores 73.1 ± 2.1 and
+  `light` (marker-rs 2.2.1, mode `fast`) 65.9 ± 2.3. Both ran without the graphics
+  card and with at most half of the processor. The five full documents took
+  420 s and 23 s, against 842 s for the earlier pipeline on the GPU; the paper
+  and the scan took 116 s and 6 s, against 8,174 s for it on the CPU. Peak memory
+  was 3.3 GB and 2.8 GB. The rows are `skill-standard-cpu` and `skill-light-cpu`,
+  measured on 29 December. All other `skill-` rows are the earlier pipeline,
+  marker-pdf 1.10.1, which is now `--quality python`.
+- **The earlier pipeline's accuracy is mid-table.** On a 210-page sample of
   olmOCR-Bench it scores 71.5 ± 2.3. MinerU 4.4.6's `standard` tier (79.3)
   and Marker 2.2.1 `balanced` (78.5) are clearly better; MinerU `basic`
   (73.8) is level within the error bars. MarkItDown (28.7), PyMuPDF4LLM
@@ -22,8 +31,8 @@ The row name is `<converter>-<device>`.
   0.86–1.0 word similarity, and on the Census report both recover the PDF's
   own text layer equally well (word recall 0.921 against 0.927). On a CPU
   the result was mixed (faster on the paper, slower on the scan, 11% slower
-  in total) and peak RAM rose from 9.6 GB to 15 GB. **The skill now defaults to 16 on a CUDA
-  GPU with at least 7 GiB, and keeps 1 otherwise.**
+  in total) and peak RAM rose from 9.6 GB to 15 GB. **`--quality python`
+  defaults to 16 on a CUDA GPU with at least 7 GiB, and to 1 otherwise.**
 - **`--force-ocr` helps equation-heavy pages** (74.5 against 71.5 overall;
   arXiv math 81.8 against 70.9) at 1.1–1.7× the conversion time (two
   back-to-back pairs on ten pages). It stays opt-in.
@@ -31,7 +40,7 @@ The row name is `<converter>-<device>`.
   the full documents; the missed ones include plots, charts and diagrams),
   and Marker 2 `fast` keeps none. MinerU keeps fewer than the skill on full
   documents (51 against 73) and about the same on the sample (94 against 96).
-- **Rust would not help** the current pipeline: its time is model inference.
+- **Rust would not help** the earlier pipeline: its time is model inference.
   See [../docs/rust.md](../docs/rust.md).
 
 ## Accuracy, olmOCR-Bench sample
@@ -48,8 +57,10 @@ scores: for example, olmOCR-Bench's published 76.1 for Marker 1.10.1 uses
 | marker2-balanced-vulkan-gpu | **78.5** ± 2.0 | 80.6 | 77.2 | 79.3 | 37.9 | 91.9 | 75.6 | 85.6 | 100.0 | 78.2 | 79.1 | 61.7 | 57 |
 | skill-force-ocr-batch16-gpu | **74.5** ± 2.1 | 81.8 | 65.0 | 73.8 | 32.0 | 83.8 | 72.3 | 89.1 | 98.5 | 70.0 | 73.6 | 58.1 | 96 |
 | mineru-basic-gpu | **73.8** ± 2.1 | 78.8 | 59.6 | 74.4 | 24.8 | 97.3 | 73.1 | 84.2 | 98.5 | 65.3 | 74.2 | 53.9 | 94 |
+| skill-standard-cpu | **73.1** ± 2.1 | 78.8 | 54.5 | 81.7 | 21.6 | 91.9 | 76.5 | 84.2 | 96.1 | 61.7 | 81.6 | 55.1 | 93 |
 | skill-gpu | **71.5** ± 2.3 | 70.9 | 60.9 | 73.2 | 32.0 | 83.8 | 67.2 | 85.1 | 98.5 | 63.8 | 73.0 | 54.5 | 96 |
 | skill-batch16-gpu | **71.5** ± 2.2 | 70.9 | 61.4 | 73.2 | 32.0 | 83.8 | 67.2 | 85.1 | 98.5 | 64.2 | 73.0 | 54.5 | 96 |
+| skill-light-cpu | **65.9** ± 2.3 | 60.6 | 24.8 | 75.6 | 29.4 | 83.8 | 68.9 | 84.2 | 100.0 | 35.4 | 75.5 | 53.9 | 72 |
 | marker2-fast-cpu | **65.7** ± 2.2 | 60.6 | 24.8 | 76.2 | 29.4 | 82.4 | 68.1 | 84.2 | 100.0 | 35.4 | 76.1 | 53.3 | 0 |
 | marker2-fast-math-cpu | **65.7** ± 2.2 | 60.6 | 24.8 | 76.2 | 29.4 | 82.4 | 68.1 | 84.2 | 100.0 | 35.4 | 76.1 | 53.3 | 0 |
 | oar-indra-math-cpu | **59.0** ± 2.3 | 46.1 | 2.0 | 63.4 | 28.1 | 81.1 | 68.1 | 83.2 | 100.0 | 15.1 | 63.2 | 53.3 | 0 |
@@ -120,6 +131,8 @@ size, which `run.py` now does once per environment.
 | mineru-standard-gpu | 209/210 | 814 s | 814 s | 94 | 2.8 GB | 4.0 GB | 622 MB | 5.3 GB |
 | oar-indra-math-cpu | 210/210 | 283 s | 191 s | 0 | 2.0 GB | – | 77 MB | 97 MB |
 | pymupdf4llm-cpu | 209/210 | 725 s | 724 s | 288 | 525 MB | – | 255 MB | – |
+| skill-light-cpu | 210/210 | 159 s | 157 s | 72 | 946 MB | – | none | 110 MB |
+| skill-standard-cpu | 210/210 | 1915 s | 1915 s | 93 | 2.9 GB | – | none | 409 MB |
 | skill-batch16-gpu | 209/210 | 2950 s | 2819 s | 96 | 4.7 GB | 5.6 GB | 5.8 GB | 3.2 GB |
 | skill-force-ocr-batch16-gpu | 209/210 | 5852 s | 5475 s | 96 | 4.7 GB | 5.8 GB | 5.8 GB | 3.2 GB |
 | skill-gpu | 209/210 | 8264 s | 8028 s | 96 | 2.9 GB | 4.9 GB | 5.8 GB | 3.2 GB |
@@ -140,6 +153,8 @@ size, which `run.py` now does once per environment.
 | mineru-standard-gpu | 5/5 | 624 s | 623 s | 51 | 4.8 GB | 4.8 GB | 622 MB | 5.3 GB |
 | oar-indra-math-cpu | 5/5 | 201 s | 149 s | 0 | 760 MB | – | 77 MB | 97 MB |
 | pymupdf4llm-cpu | 5/5 | 158 s | 155 s | 104 | 590 MB | – | 255 MB | – |
+| skill-light-cpu | 5/5 | 23 s | 23 s | 49 | 2.8 GB | – | none | 110 MB |
+| skill-standard-cpu | 5/5 | 420 s | 414 s | 57 | 3.3 GB | – | none | 409 MB |
 | skill-batch16-gpu | 5/5 | 842 s | 769 s | 73 | 8.4 GB | 6.1 GB | 5.8 GB | 3.2 GB |
 | skill-batch4-gpu | 5/5 | 1621 s | 1371 s | 73 | 7.8 GB | 6.0 GB | 5.8 GB | 3.2 GB |
 | skill-gpu | 5/5 | 1989 s | 1970 s | 73 | 7.6 GB | 5.8 GB | 5.8 GB | 3.2 GB |
@@ -160,6 +175,8 @@ size, which `run.py` now does once per environment.
 | mineru-standard-gpu | 18 s | 267 s | 34 s | 199 s | 104 s |
 | oar-indra-math-cpu | 0 s | 149 s | 0 s | 0 s | 0 s |
 | pymupdf4llm-cpu | 6 s | 38 s | 21 s | 40 s | 50 s |
+| skill-light-cpu | 3 s | 8 s | 1 s | 8 s | 3 s |
+| skill-standard-cpu | 27 s | 130 s | 12 s | 156 s | 89 s |
 | skill-batch16-gpu | 133 s | 179 s | 17 s | 184 s | 256 s |
 | skill-batch4-gpu | 220 s | 356 s | 243 s | 302 s | 249 s |
 | skill-gpu | 458 s | 483 s | 37 s | 432 s | 560 s |
