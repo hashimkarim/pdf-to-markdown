@@ -1,16 +1,20 @@
 import contextlib
+import hashlib
 import io
 import json
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skills/convert-pdfs-to-markdown/scripts"
 sys.path.insert(0, str(SCRIPTS))
 import convert
+import native
 import output_utils
 
 
@@ -196,7 +200,7 @@ class ConverterTests(unittest.TestCase):
         self.assertEqual(command[5:], ["python", "-V"])
 
     def batch_size_for(self, gpu, *extra):
-        args = ["convert.py", str(self.pdf), "--output-dir", str(self.dest.parent), *extra]
+        args = ["convert.py", str(self.pdf), "--output-dir", str(self.dest.parent), "--quality", "python", *extra]
         with patch.object(sys, "argv", args), patch.dict(convert.os.environ), \
                 patch.object(convert.shutil, "which", return_value="uvx"), \
                 patch.object(convert, "cuda_probe", return_value=(gpu, "")), \
@@ -217,6 +221,95 @@ class ConverterTests(unittest.TestCase):
 
     def test_invalid_ocr_options_fail_before_dependency_setup(self):
         self.cli("--disable-ocr", "--force-ocr", "--dry-run", expected=2)
+
+
+class QualityTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="paper quality ")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+
+    def test_weak_computers_get_the_light_engine(self):
+        self.assertEqual(native.pick(free=12, threads=8), "standard")
+        self.assertEqual(native.pick(free=3, threads=8), "light")
+        self.assertEqual(native.pick(free=12, threads=2), "light")
+        self.assertEqual(native.pick(free=0, threads=8), "light")  # the system does not say
+
+    def test_python_pipeline_is_used_where_asked_or_needed(self):
+        with patch.object(native, "packages", return_value={}):
+            self.assertEqual(convert.choose_quality("auto", False), "python")
+        with patch.object(native, "packages", return_value={"light": ()}):
+            self.assertEqual(convert.choose_quality("auto", True), "python")
+            self.assertEqual(convert.choose_quality("light", False), "light")
+
+    def test_a_limit_takes_whole_cores_first(self):
+        siblings = {0: "0,4", 1: "1,5", 2: "2,6", 3: "3,7", 4: "0,4", 5: "1,5", 6: "2,6", 7: "3,7"}
+        self.assertEqual(native.share(list(range(8)), siblings.get, 50), [0, 1, 2, 3])
+        self.assertEqual(native.share(list(range(8)), siblings.get, 75), [0, 1, 2, 3, 4, 5])
+        self.assertEqual(native.share(list(range(8)), siblings.get, 1), [0])
+
+    def package(self):
+        """An archive as a release has it, and an entry of PACKAGES for it."""
+        folder = self.root / "made/programs"
+        folder.mkdir(parents=True)
+        (folder / "marker_single").write_text("program")
+        archive = self.root / "package.tar.gz"
+        with tarfile.open(archive, "w:gz") as tar:
+            tar.add(folder, "programs")
+        return archive.as_uri(), hashlib.sha256(archive.read_bytes()).hexdigest()
+
+    def test_programs_are_downloaded_once_and_checked(self):
+        url, checksum = self.package()
+        cache = self.root / "cache"
+        with patch.dict(native.os.environ, {"CONVERT_PDFS_CACHE": str(cache)}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            with patch.object(native, "packages", return_value={"light": (url, "0" * 64)}):
+                with self.assertRaisesRegex(ValueError, "checksum"):
+                    native.install("light")
+            self.assertEqual(list(cache.iterdir()), [])
+            with patch.object(native, "packages", return_value={"light": (url, checksum)}):
+                programs = native.install("light")
+                self.assertEqual((programs / "marker_single").read_text(), "program")
+                with patch.object(native.urllib.request, "urlopen", side_effect=AssertionError):
+                    self.assertEqual(native.install("light"), programs)
+
+    def convert(self, results, may_go_lighter=True):
+        """Runs convert_all with stand-ins for the programs; returns its result and what was started."""
+        pdf = self.root / "paper.pdf"
+        pdf.write_bytes(b"%PDF")
+        started = []
+
+        def run(command, **_):
+            started.append(Path(command[0]).name)
+            code = results[len(started) - 1]
+            if code == 0 and "--output" in command:
+                with zipfile.ZipFile(command[command.index("--output") + 1], "w") as files:
+                    files.writestr("markdown.md", "# Paper\n![](images/figure.webp)\n")
+                    files.writestr("images/figure.webp", "image")
+            elif code == 0:
+                out = Path(command[command.index("--output_dir") + 1]) / "paper"
+                out.mkdir()
+                (out / "paper.md").write_text("# Paper\n")
+            return subprocess.CompletedProcess(command, code, "", "no memory")
+
+        with patch.object(native, "install", return_value=self.root), \
+                patch.object(native, "limiter", return_value=None), \
+                patch.object(native.subprocess, "run", side_effect=run), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            done = native.convert_all([(pdf, self.root / "out/paper.md")], "standard", may_go_lighter, 50, False, False)
+        return done, started
+
+    def test_pictures_come_out_of_the_archive(self):
+        self.assertEqual(self.convert([0]), (True, ["mineru-kit"]))
+        self.assertIn("<paper_assets/figure.webp>", (self.root / "out/paper.md").read_text())
+        self.assertTrue((self.root / "out/paper_assets/figure.webp").is_file())
+        record = json.loads((self.root / "out/paper.source.json").read_text())
+        self.assertEqual(record["settings"]["quality"], "standard")
+
+    def test_a_failure_is_tried_again_with_less_memory_only_if_auto(self):
+        self.assertEqual(self.convert([1, 0]), (True, ["mineru-kit", "marker_single"]))
+        self.assertEqual(json.loads((self.root / "out/paper.source.json").read_text())["settings"]["quality"], "light")
+        self.assertEqual(self.convert([1], may_go_lighter=False), (False, ["mineru-kit"]))
 
 
 if __name__ == "__main__":

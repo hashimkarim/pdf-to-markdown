@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert PDF files or directories to Markdown sequentially with Marker."""
+"""Convert PDF files or directories to Markdown, one after another."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+
+import native
 from output_utils import publish_output
 
 
@@ -86,6 +88,15 @@ def collect_pdfs(inputs: list[Path]) -> list[tuple[Path, Path]]:
         if current[:len(previous)] == previous:
             raise ValueError(f"output paths overlap: {first} and {second}; use separate outputs")
     return list(unique.values())
+
+
+def choose_quality(asked: str, python_options: bool) -> str:
+    """What to convert with; the Python pipeline where the small programs do not run."""
+    if asked != "auto":
+        return asked
+    if python_options or not native.packages():
+        return "python"
+    return native.pick(native.free_gib(), len(os.sched_getaffinity(0)))
 
 
 def env_flag(name: str) -> bool:
@@ -276,6 +287,23 @@ def main() -> int:
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument(
+        "--quality",
+        choices=["auto", "light", "standard", "best", "python"],
+        default="auto",
+        help=(
+            "light: least memory; standard: scans, tables and equations on any "
+            "processor; best: needs a graphics card; python: Marker 1.10.1. "
+            "auto takes standard or light by free memory and processors"
+        ),
+    )
+    parser.add_argument(
+        "--cpu-limit",
+        type=int,
+        default=50,
+        metavar="PERCENT",
+        help="most of the processor to use (default: 50); not for --quality python",
+    )
+    parser.add_argument(
         "--marker-package",
         default=os.environ.get("MARKER_PACKAGE", DEFAULT_MARKER_PACKAGE),
         help=f"uv package specifier (default: {DEFAULT_MARKER_PACKAGE})",
@@ -334,6 +362,17 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    python_options = bool(
+        args.batch_size is not None or args.minimum_memory or args.require_gpu
+        or args.legacy_per_document or args.reload_models_every != 10
+        or args.marker_package != DEFAULT_MARKER_PACKAGE
+    )
+    if python_options and args.quality not in ("auto", "python"):
+        parser.error("options for batches, CUDA and the Marker package need --quality python")
+    if not 1 <= args.cpu_limit <= 100:
+        parser.error("--cpu-limit must be from 1 to 100")
+    if args.quality in native.ENGINES and args.quality not in native.packages():
+        parser.error(f"--quality {args.quality} is only there for Linux x86-64; use --quality python")
     if args.batch_size is not None and args.batch_size < 1:
         parser.error("--batch-size must be at least 1")
     if args.reload_models_every < 1:
@@ -362,6 +401,17 @@ def main() -> int:
     if not pending:
         print("All reading copies already exist; use --force to regenerate.")
         return 0
+    quality = choose_quality(args.quality, python_options)
+    if quality != "python":
+        print(f"Engine: {native.ENGINES[quality]}; at most {args.cpu_limit}% of the processor", flush=True)
+        documents = [(pdf, output_dir / relative.with_suffix(".md")) for pdf, relative in pending]
+        try:
+            success = native.convert_all(documents, quality, args.quality == "auto", args.cpu_limit,
+                                         args.force_ocr, args.disable_ocr)
+        except (OSError, ValueError) as error:
+            print(f"failed: {error}", file=sys.stderr)
+            return 1
+        return 0 if success else 1
     if not shutil.which("uvx"):
         parser.error("uvx is required for conversion; install uv from https://docs.astral.sh/uv/")
 
