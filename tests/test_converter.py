@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "skills/convert-pdfs-to-markdown/scripts"
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills/pdf-to-markdown/scripts"
 sys.path.insert(0, str(SCRIPTS))
 import convert
 import native

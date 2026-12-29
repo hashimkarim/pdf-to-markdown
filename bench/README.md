@@ -60,5 +60,5 @@ Two extra scripts:
   models.
 
 The fork row needs a checkout of
-[hashimkarim/pdf-to-markdown](https://github.com/hashimkarim/pdf-to-markdown)
+[hashimkarim/pdf-to-markdown-fork-webapp](https://github.com/hashimkarim/pdf-to-markdown-fork-webapp)
 in `$BENCH_DIR/fork` (or pass `--fork`).

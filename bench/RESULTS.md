@@ -22,7 +22,7 @@ The row name is `<converter>-<device>`.
   olmOCR-Bench it scores 71.5 ± 2.3. MinerU 4.4.6's `standard` tier (79.3)
   and Marker 2.2.1 `balanced` (78.5) are clearly better; MinerU `basic`
   (73.8) is level within the error bars. MarkItDown (28.7), PyMuPDF4LLM
-  (37.7) and the pdf-to-markdown fork (38.0) are far behind, losing most on
+  (37.7) and the fork of iamarunbrahma/pdf-to-markdown (38.0) are far behind, losing most on
   scans, equations and tables.
 - **Batch size 16 on a GPU is faster at no measured cost.** Same score on
   the sample (71.5 ± 2.2), same images, 2.6× faster on the five full

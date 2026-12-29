@@ -1,5 +1,10 @@
 # What this skill is built from
 
+> This is about `--quality python`. The other qualities run
+> [marker-rs](https://github.com/hashimkarim/marker-rs) and
+> [mineru-rs](https://github.com/hashimkarim/mineru-rs), whose `docs/PORT.md` and
+> `THIRD_PARTY.md` say what they are built from.
+
 The skill is a thin wrapper. All of the recognition work is done by
 [Marker](https://github.com/datalab-to/marker) and the
 [Surya](https://github.com/datalab-to/surya) models underneath it, both by

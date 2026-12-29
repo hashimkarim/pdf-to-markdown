@@ -28,7 +28,7 @@ from olmocr_sample import bench_dir
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-SKILL = REPO / "skills" / "convert-pdfs-to-markdown" / "scripts" / "convert.py"
+SKILL = REPO / "skills" / "pdf-to-markdown" / "scripts" / "convert.py"
 PY = "3.12"
 HOME = Path.home()
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache")
@@ -58,7 +58,7 @@ CONVERTERS: dict[str, dict] = {
                               "vars": {"COMPILE_FOUNDATION": "true"}, "caches": [CACHE / "datalab/models"]},
     # The small Rust programs that the skill downloads, with its own limit of half the processor
     **{f"skill-{q}": {"env": [], "argv": ["python3", str(SKILL), "{input}", "--output-dir", "{output}", "--quality", q],
-                      "caches": [CACHE / "convert-pdfs-to-markdown", HOME / ".mineru"]} for q in ("light", "standard")},
+                      "caches": [CACHE / "pdf-to-markdown", HOME / ".mineru"]} for q in ("light", "standard")},
     "marker2-no_ocr": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "no_ocr"}, "caches": [HUB / "models--datalab-to--indra-ocr"]},
     "marker2-fast": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "fast"}, "caches": [HUB / "models--datalab-to--indra-ocr"]},
     "marker2-fast-math": {"env": MARKER2, "script": "marker2.py", "vars": {"MARKER_MODE": "fast", "MARKER_CONFIG": '{"ocr_inline_math": true}'},

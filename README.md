@@ -1,9 +1,9 @@
-# convert-pdfs-to-markdown
+# pdf-to-markdown
 
 <p>
   <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/license-MIT-3b82f6.svg?variant=outline&mode=dark"><img alt="license: MIT" src="https://shieldcn.dev/badge/license-MIT-3b82f6.svg?variant=outline&mode=light"></picture></a>
   <a href="https://agentskills.io"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/format-Agent%20Skill-8b5cf6.svg?variant=outline&mode=dark"><img alt="format: Agent Skill" src="https://shieldcn.dev/badge/format-Agent%20Skill-8b5cf6.svg?variant=outline&mode=light"></picture></a>
-  <a href="https://github.com/hashimkarim/convert-pdfs-to-markdown/actions/workflows/test.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/ci/hashimkarim/convert-pdfs-to-markdown.svg?workflow=test.yml&branch=main&variant=outline&mode=dark"><img alt="tests" src="https://shieldcn.dev/github/ci/hashimkarim/convert-pdfs-to-markdown.svg?workflow=test.yml&branch=main&variant=outline&mode=light"></picture></a>
+  <a href="https://github.com/hashimkarim/pdf-to-markdown/actions/workflows/test.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/ci/hashimkarim/pdf-to-markdown.svg?workflow=test.yml&branch=main&variant=outline&mode=dark"><img alt="tests" src="https://shieldcn.dev/github/ci/hashimkarim/pdf-to-markdown.svg?workflow=test.yml&branch=main&variant=outline&mode=light"></picture></a>
 </p>
 
 An agent skill that turns PDFs (papers, reports, manuals, scans) into
@@ -37,7 +37,7 @@ converter for many formats. Its built-in PDF converter reads the embedded
 text layer (pdfminer and pdfplumber) and guesses tables from word positions.
 That loses a lot in technical documents:
 
-| | convert-pdfs-to-markdown | MarkItDown's built-in PDF converter |
+| | pdf-to-markdown | MarkItDown's built-in PDF converter |
 | --- | --- | --- |
 | Scanned pages | Local OCR | No text (OCR is a separate plugin) |
 | Equations | LaTeX | Flattened text |
@@ -55,10 +55,10 @@ With the [skills CLI](https://github.com/vercel-labs/skills), for every
 agent on your machine (Claude Code, Codex, Gemini CLI, Cursor and others):
 
 ```sh
-npx skills add hashimkarim/convert-pdfs-to-markdown -g
+npx skills add hashimkarim/pdf-to-markdown -g
 ```
 
-Or copy `skills/convert-pdfs-to-markdown` into your agent's skills folder,
+Or copy `skills/pdf-to-markdown` into your agent's skills folder,
 such as `~/.claude/skills/`.
 
 Converting needs Python 3.10+. `--quality python` also needs
@@ -76,7 +76,7 @@ Convert the PDFs in papers/ to Markdown in notes/ and check a few pages against 
 Or run the wrapper yourself:
 
 ```sh
-python3 skills/convert-pdfs-to-markdown/scripts/convert.py papers --output-dir notes --dry-run
+python3 skills/pdf-to-markdown/scripts/convert.py papers --output-dir notes --dry-run
 ```
 
 Remove `--dry-run` to convert. Each PDF becomes `name.md`, a
@@ -85,6 +85,7 @@ and troubleshooting: [docs/usage.md](docs/usage.md).
 
 ## Origin
 
+Called convert-pdfs-to-markdown until 29 December 2026.
 Split out of [thesis-skills](https://github.com/hashimkarim/thesis-skills),
 where it started as the PDF step of a thesis workflow.
 

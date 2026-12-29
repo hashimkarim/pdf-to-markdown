@@ -1,5 +1,5 @@
 ---
-name: convert-pdfs-to-markdown
+name: pdf-to-markdown
 description: Convert scholarly or technical PDFs into local Markdown reading copies with extracted images and traceable sources, or diagnose and repair poor PDF extraction.
 ---
 

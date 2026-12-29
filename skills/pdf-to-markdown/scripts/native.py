@@ -88,7 +88,7 @@ def cache_dir() -> Path:
     base = os.environ.get("CONVERT_PDFS_CACHE")
     if base:
         return Path(base).expanduser()
-    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "convert-pdfs-to-markdown"
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "pdf-to-markdown"
 
 
 def install(quality: str) -> Path:

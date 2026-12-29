@@ -15,7 +15,7 @@ if an option of the Python pipeline is given, it takes `python`.
 [marker-rs](https://github.com/hashimkarim/marker-rs) and
 [mineru-rs](https://github.com/hashimkarim/mineru-rs). They need glibc 2.28 or newer.
 The wrapper downloads a pinned release once, checks its SHA-256, and keeps it in
-`~/.cache/convert-pdfs-to-markdown` (`CONVERT_PDFS_CACHE` changes that). The programs
+`~/.cache/pdf-to-markdown` (`CONVERT_PDFS_CACHE` changes that). The programs
 download their models at the first run: 0.1 GB for `light`, 0.4 GB for `standard`,
 1.6 GB for `best`. `best` is meant for a graphics card with about 6 GB; without
 one it takes over a minute for each page.
@@ -43,8 +43,8 @@ GPU works on every one of them.
 From a checkout of this repository:
 
 ```bash
-python3 skills/convert-pdfs-to-markdown/scripts/convert.py "papers" --output-dir "reading-copies" --dry-run
-python3 skills/convert-pdfs-to-markdown/scripts/convert.py "papers" --output-dir "reading-copies"
+python3 skills/pdf-to-markdown/scripts/convert.py "papers" --output-dir "reading-copies" --dry-run
+python3 skills/pdf-to-markdown/scripts/convert.py "papers" --output-dir "reading-copies"
 ```
 
 Input can be one or more PDF paths or directories. Quote paths with spaces.
@@ -57,7 +57,7 @@ source are processed once. An empty or missing input is reported as an error.
 An invocation whose outputs already exist also skips dependency setup.
 
 For an installed skill, replace the repository script path with the skill's
-installed location, ending in `convert-pdfs-to-markdown/scripts/convert.py`.
+installed location, ending in `pdf-to-markdown/scripts/convert.py`.
 The assistant can resolve that location from its skill catalog. No hardcoded
 checkout path is embedded in the scripts.
 
