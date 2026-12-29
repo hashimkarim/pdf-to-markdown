@@ -2,6 +2,7 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -56,6 +57,15 @@ class ConverterTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(convert.main(), 0)
             probe.assert_not_called()
+
+    def test_a_file_name_that_the_console_cannot_show_does_not_stop_the_run(self):
+        pdf = self.pdf.with_name("\u4e2d.pdf")
+        pdf.write_bytes(b"%PDF")
+        result = subprocess.run([sys.executable, str(SCRIPTS / "convert.py"), str(pdf), "--output-dir",
+                                 str(self.dest.parent), "--dry-run"], capture_output=True,
+                                env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("\u4e2d.pdf", result.stdout.decode("utf-8"))
 
     def test_nested_paths_and_duplicate_inputs(self):
         directory = self.root / "collection"
@@ -243,6 +253,19 @@ class QualityTests(unittest.TestCase):
             self.assertEqual(convert.choose_quality("auto", True), "python")
             self.assertEqual(convert.choose_quality("light", False), "light")
 
+    def test_the_system_tells_its_free_memory_and_takes_the_limit(self):
+        self.assertGreater(native.free_gib(), 0.1)
+        # In a process of its own: on Windows the limit is for the one that asks, too.
+        code = ("import subprocess, sys, native; "
+                "sys.exit(subprocess.run([sys.executable, '-c', 'pass'], **native.limiter(50)).returncode)")
+        result = subprocess.run([sys.executable, "-c", code], cwd=SCRIPTS, capture_output=True, text=True)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    def test_free_memory_of_macos_counts_what_can_be_had_back(self):
+        self.assertEqual(native.vm_stat_bytes(
+            "Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
+            "Pages free:       100.\nPages active:     900.\nPages purgeable:   20.\nFile-backed pages:  30.\n"), 150 * 16384)
+
     def test_formats_need_the_small_programs_and_never_replace_markdown_silently(self):
         pdf, out = self.root / "paper.pdf", self.root / "out"
         pdf.write_bytes(b"%PDF")
@@ -298,6 +321,16 @@ class QualityTests(unittest.TestCase):
                 with patch.object(native.urllib.request, "urlopen", side_effect=AssertionError):
                     self.assertEqual(native.install("light"), programs)
 
+    def test_a_zip_package_is_unpacked_too(self):
+        archive = self.root / "package.zip"
+        with zipfile.ZipFile(archive, "w") as files:
+            files.writestr("marker-rs/marker_single.exe", "program")
+        checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
+        with patch.dict(native.os.environ, {"CONVERT_PDFS_CACHE": str(self.root / "cache")}), \
+                contextlib.redirect_stdout(io.StringIO()), \
+                patch.object(native, "packages", return_value={"light": (archive.as_uri(), checksum)}):
+            self.assertEqual((native.install("light") / "marker_single.exe").read_text(), "program")
+
     structured: dict = {"pages": []}
 
     def convert(self, results, may_go_lighter=True, form="markdown"):
@@ -321,7 +354,7 @@ class QualityTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, code, "", "no memory")
 
         with patch.object(native, "install", return_value=self.root), \
-                patch.object(native, "limiter", return_value=None), \
+                patch.object(native, "limiter", return_value={}), \
                 patch.object(native.subprocess, "run", side_effect=run), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             done = native.convert_all([(pdf, self.root / "out/paper.md")], "standard", may_go_lighter, 50, False, False, form)

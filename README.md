@@ -27,8 +27,9 @@ half of the processor, which is their default limit. The five documents have 292
 pages together. The score of `best` is mineru-rs's own measurement.
 [bench/RESULTS.md](bench/RESULTS.md) has the details and other converters.
 
-`light`, `standard` and `best` are for Linux on x86-64 for now. Windows and macOS
-use `python`. Nothing is uploaded anywhere.
+`light` and `standard` run on Linux and Windows (x86-64) and on macOS with Apple
+silicon, `best` only on Linux. Other computers, such as Macs with Intel
+processors, use `python`. Nothing is uploaded anywhere.
 
 ## Why not MarkItDown?
 

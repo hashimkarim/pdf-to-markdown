@@ -203,4 +203,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # Windows takes an older encoding for a pipe, which lacks the letters of many file names.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
     raise SystemExit(main())

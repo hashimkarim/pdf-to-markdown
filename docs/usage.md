@@ -6,14 +6,16 @@ an installed skill folder; helpers resolve from their own location.
 
 ## What it converts with
 
-`--quality auto`, the default, takes `standard` on Linux x86-64, or `light` if less
-than 5 GB of memory is free or there are fewer than 4 processor threads. If
+`--quality auto`, the default, takes `standard` on Linux and Windows (x86-64) and on
+macOS (Apple silicon), or `light` if less than 5 GB of memory is free or there are fewer than 4 processor threads. If
 `standard` fails on a file, that file is tried with `light`. On other systems, and
 if an option of the Python pipeline is given, it takes `python`.
 
-`light`, `standard` and `best` are programs of 54 to 74 MB from the releases of
+`light`, `standard` and `best` are programs of 47 to 74 MB from the releases of
 [marker-rs](https://github.com/hashimkarim/marker-rs) and
-[mineru-rs](https://github.com/hashimkarim/mineru-rs). They need glibc 2.28 or newer.
+[mineru-rs](https://github.com/hashimkarim/mineru-rs). On Linux they need glibc 2.28 or
+newer. `best` is only there for Linux, because the programs use no graphics card on
+other systems.
 The wrapper downloads a pinned release once, checks its SHA-256, and keeps it in
 `~/.cache/pdf-to-markdown` (`CONVERT_PDFS_CACHE` changes that). The programs
 download their models at the first run: 0.1 GB for `light`, 0.4 GB for `standard`,
@@ -22,6 +24,8 @@ one it takes over a minute for each page.
 
 `--cpu-limit` keeps them to a share of the processor, 50% if not given, and other
 programs go first. With two threads for each core, 50% is one thread on every core.
+macOS cannot limit a program: there `light` uses fewer threads, and `standard` only
+lets other programs go first.
 
 `python` runs the full pipeline of `marker-pdf==1.10.1` with `uvx`.
 

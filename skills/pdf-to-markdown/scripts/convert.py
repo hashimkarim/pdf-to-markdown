@@ -98,7 +98,7 @@ def choose_quality(asked: str, python_options: bool) -> str:
         return asked
     if python_options or not native.packages():
         return "python"
-    return native.pick(native.free_gib(), len(os.sched_getaffinity(0)))
+    return native.pick(native.free_gib(), len(native.usable_processors()))
 
 
 def env_flag(name: str) -> bool:
@@ -383,9 +383,10 @@ def main() -> int:
     if not 1 <= args.cpu_limit <= 100:
         parser.error("--cpu-limit must be from 1 to 100")
     if args.quality in native.ENGINES and args.quality not in native.packages():
-        parser.error(f"--quality {args.quality} is only there for Linux x86-64; use --quality python")
+        parser.error(f"--quality {args.quality} is not there for this system; "
+                     f"use {' or '.join([*native.packages(), 'python'])}")
     if args.format != "markdown" and choose_quality(args.quality, python_options) == "python":
-        parser.error(f"--format {args.format} needs --quality light, standard or best, which are there for Linux x86-64")
+        parser.error(f"--format {args.format} needs --quality light, standard or best on a system that has them")
     if args.batch_size is not None and args.batch_size < 1:
         parser.error("--batch-size must be at least 1")
     if args.reload_models_every < 1:
@@ -513,4 +514,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # Windows takes an older encoding for a pipe, which lacks the letters of many file names.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
     raise SystemExit(main())

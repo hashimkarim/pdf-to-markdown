@@ -31,17 +31,18 @@ to it unless there is a reason below.
 | --- | --- | --- |
 | `light` | the computer is weak or busy, there are very many files, or several agents convert at once | up to 3 GB of memory |
 | `standard` | tables, equations or scans matter | up to 4.5 GB of memory, 4 processor threads |
-| `best` | `standard` got hard pages wrong and there is a graphics card | about 6 GB of graphics memory |
-| `python` | it is not Linux on x86-64, or an option of Marker 1.10.1 is needed | `uvx`; more memory; slow without a CUDA GPU |
+| `best` | `standard` got hard pages wrong, and it is Linux with a graphics card | about 6 GB of graphics memory |
+| `python` | it is a Mac with an Intel processor or another system without the others, or an option of Marker 1.10.1 is needed | `uvx`; more memory; slow without a CUDA GPU |
 
-On Linux x86-64 `auto` takes `standard`, or `light` if less than 5 GB of memory is
-free or there are fewer than 4 threads; if `standard` fails on a file, it tries
-that file with `light`. Elsewhere it takes `python`. The first run downloads the
-program (54 to 74 MB) and its models (0.1 to 1.6 GB).
+On Linux and Windows x86-64 and on Macs with Apple silicon, `auto` takes `standard`,
+or `light` if less than 5 GB of memory is free or there are fewer than 4 threads; if
+`standard` fails on a file, it tries that file with `light`. Elsewhere it takes
+`python`. The first run downloads the program (47 to 74 MB) and its models (0.1 to 1.6 GB).
 
 - `--cpu-limit PERCENT` (default 50) keeps the conversion to that part of the
   processor, with low priority. Use 25 if the user is working on a small
-  computer, 100 if nobody waits for it. Not for `python`.
+  computer, 100 if nobody waits for it. Not for `python`. On a Mac, `standard` only
+  gets low priority.
 - `light` misses most equations in scans. Take `standard` for papers with maths.
 - The models of `light` and `python` are Datalab's. Their licence excludes companies
   with over 5 million US dollars in yearly revenue or funding, and competitors of
