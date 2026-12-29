@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 from pathlib import Path
 import platform
@@ -15,6 +16,7 @@ import time
 import urllib.request
 import zipfile
 
+import blocks
 from output_utils import publish_output
 
 GITHUB = "https://github.com/hashimkarim"
@@ -120,27 +122,43 @@ def install(quality: str) -> Path:
     return next(path for path in home.iterdir() if path.is_dir())
 
 
-def command(quality: str, programs: Path, pdf: Path, out: Path, force_ocr: bool, disable_ocr: bool) -> list[str]:
+def command(quality: str, programs: Path, pdf: Path, out: Path, force_ocr: bool, disable_ocr: bool,
+            output_format: str = "markdown") -> list[str]:
     if quality == "light":
         return [str(programs / "marker_single"), str(pdf), "--output_dir", str(out), "--disable_tqdm",
-                "--mode", "no_ocr" if disable_ocr else "fast", "--extract_figures",
+                "--mode", "no_ocr" if disable_ocr else "fast", "--extract_figures", "--output_format", output_format,
                 *(["--force_ocr"] if force_ocr else [])]
     return [str(programs / "mineru-kit"), "parse", str(pdf), "--tier", "basic" if quality == "standard" else "standard",
             "--format", "zip", "--output", str(out / "result.zip"),
             "--ocr-mode", "ocr" if force_ocr else "txt" if disable_ocr else "auto"]
 
 
-def convert(pdf: Path, dest_md: Path, quality: str, cpu_limit: int, force_ocr: bool, disable_ocr: bool) -> bool:
+def block_reader(quality: str, out: Path):
+    """What reads the blocks of a conversion in `out`, given where its images went."""
+    def read(images: dict[str, str]) -> list[dict]:
+        if quality == "light":
+            file = next(path for path in (out / "chunks").rglob("*.json") if not path.name.endswith("_meta.json"))
+            return blocks.from_marker(json.loads(file.read_text(encoding="utf-8")), images)
+        return blocks.from_mineru(json.loads((out / "structured_content.json").read_text(encoding="utf-8")), images)
+
+    return read
+
+
+def convert(pdf: Path, dest_md: Path, quality: str, cpu_limit: int, force_ocr: bool, disable_ocr: bool,
+            form: str = "markdown") -> bool:
     programs = install(quality)
     print(f"convert: {pdf} ({ENGINES[quality]})", flush=True)
     started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="convert-pdf-") as temporary:
         out = Path(temporary)
-        result = subprocess.run(command(quality, programs, pdf, out, force_ocr, disable_ocr),
-                                capture_output=True, text=True, errors="replace", preexec_fn=limiter(cpu_limit))
-        if result.returncode:
-            print(f"failed: {pdf}\n{(result.stderr or result.stdout).strip()[-2000:]}", file=sys.stderr, flush=True)
-            return False
+        commands = [command(quality, programs, pdf, out, force_ocr, disable_ocr)]
+        if quality == "light" and form != "markdown":  # marker-rs writes one format at a time
+            commands.append(command(quality, programs, pdf, out / "chunks", force_ocr, disable_ocr, "chunks"))
+        for run in commands:
+            result = subprocess.run(run, capture_output=True, text=True, errors="replace", preexec_fn=limiter(cpu_limit))
+            if result.returncode:
+                print(f"failed: {pdf}\n{(result.stderr or result.stdout).strip()[-2000:]}", file=sys.stderr, flush=True)
+                return False
         for archive in out.glob("*.zip"):
             with zipfile.ZipFile(archive) as files:
                 files.extractall(out)
@@ -151,9 +169,9 @@ def convert(pdf: Path, dest_md: Path, quality: str, cpu_limit: int, force_ocr: b
         try:
             assets = publish_output(markdown[0], dest_md, pdf, {
                 "engine": ENGINES[quality], "quality": quality,
-                "force_ocr": force_ocr, "disable_ocr": disable_ocr,
-            })
-        except (OSError, ValueError) as error:
+                "force_ocr": force_ocr, "disable_ocr": disable_ocr, "format": form,
+            }, block_reader(quality, out) if form != "markdown" else None)
+        except (OSError, ValueError, KeyError, StopIteration) as error:
             print(f"failed: {pdf}: {error}", file=sys.stderr, flush=True)
             return False
     print(f"ok: {pdf} -> {dest_md} ({assets} assets, {time.monotonic() - started:.1f}s)", flush=True)
@@ -161,13 +179,13 @@ def convert(pdf: Path, dest_md: Path, quality: str, cpu_limit: int, force_ocr: b
 
 
 def convert_all(pending: list[tuple[Path, Path]], quality: str, may_go_lighter: bool, cpu_limit: int,
-                force_ocr: bool, disable_ocr: bool) -> bool:
+                force_ocr: bool, disable_ocr: bool, form: str = "markdown") -> bool:
     """Converts one file after another. `pending` has each PDF with its Markdown."""
     success = True
     for pdf, dest_md in pending:
-        done = convert(pdf, dest_md, quality, cpu_limit, force_ocr, disable_ocr)
+        done = convert(pdf, dest_md, quality, cpu_limit, force_ocr, disable_ocr, form)
         if not done and may_go_lighter and quality != "light":
             print(f"again with less memory: {pdf}", flush=True)
-            done = convert(pdf, dest_md, "light", cpu_limit, force_ocr, disable_ocr)
+            done = convert(pdf, dest_md, "light", cpu_limit, force_ocr, disable_ocr, form)
         success = done and success
     return success

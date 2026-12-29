@@ -1,6 +1,6 @@
 ---
 name: pdf-to-markdown
-description: Convert scholarly or technical PDFs into local Markdown reading copies with extracted images and traceable sources, or diagnose and repair poor PDF extraction.
+description: Convert scholarly or technical PDFs into local Markdown reading copies with extracted images and traceable sources, and into JSON or chunks for search (RAG) if wanted, or diagnose and repair poor PDF extraction.
 ---
 
 # Convert PDFs to Markdown
@@ -57,6 +57,21 @@ Only for `python`: `--require-gpu`, `--minimum-memory` after memory pressure,
 `--batch-size`, `--legacy-per-document` and `--marker-package`; any of them
 selects it. Do not start several `python` or `best` runs at once.
 
+## Choose the format
+
+Markdown is always written, and is what to read yourself. `--format` adds one file:
+
+| `--format` | Adds | Take it for |
+| --- | --- | --- |
+| `markdown` (default) | nothing | reading, quoting, summarising, editing |
+| `chunks` | `<name>.chunks.jsonl`, one piece of up to about 500 tokens a line, with its pages, the headings above it and its images | a search index or RAG over many documents |
+| `json` | `<name>.blocks.json`, every heading, paragraph, table, equation and figure with its page and place | scripts, such as taking out all tables or marking a passage in the PDF |
+
+Do not make chunks for a few documents that you can read or search as Markdown.
+If the Markdown is already there, `--format` needs `--force`, which replaces it;
+look for hand edits first. Checks and corrections of the Markdown do not reach the
+added file. Not for `python`.
+
 ## Check the result
 
 Inspect representative source pages and the corresponding Markdown. Check
@@ -76,8 +91,8 @@ quotation. Cite the original publication, not the Markdown conversion.
 
 ## Output
 
-Each source produces `<name>.md`, optional `<name>_assets/` images, and
-`<name>.source.json` with the relative source path, checksum, and conversion
+Each source produces `<name>.md`, optional `<name>_assets/` images, the file of
+`--format`, and `<name>.source.json` with the relative source path, checksum, and conversion
 settings. Directory inputs retain relative subdirectories. Conflicting output
 names fail before conversion; choose a common input root or separate output
 directories. Image links are relative and angle-wrapped for spaces and punctuation.

@@ -83,6 +83,17 @@ Remove `--dry-run` to convert. Each PDF becomes `name.md`, a
 `name_assets/` folder of images, and `name.source.json`. Options, outputs
 and troubleshooting: [docs/usage.md](docs/usage.md).
 
+### Markdown, JSON or chunks
+
+| `--format` | You also get | For |
+| --- | --- | --- |
+| `markdown` (default) | – | an agent that reads or works with a document |
+| `chunks` | `name.chunks.jsonl`: pieces of about 500 tokens with their pages and headings | search over many documents (RAG) |
+| `json` | `name.blocks.json`: every block with its type, page and place on it | your own scripts |
+
+The two files look the same whichever `--quality` made them. `python` does not have
+them. [docs/usage.md](docs/usage.md#formats) describes the fields.
+
 ## Origin
 
 Called convert-pdfs-to-markdown until 29 December 2026.

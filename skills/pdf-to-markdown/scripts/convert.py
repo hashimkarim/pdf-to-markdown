@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert PDF files or directories to Markdown, one after another."""
+"""Convert PDF files or directories to Markdown, and to JSON or chunks if asked, one after another."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import blocks
 import native
 from output_utils import publish_output
 
@@ -81,7 +82,8 @@ def collect_pdfs(inputs: list[Path]) -> list[tuple[Path, Path]]:
     artifacts = []
     for pdf, relative in unique.values():
         md = relative.with_suffix(".md")
-        for target in (md, md.with_suffix(".source.json"), md.parent / f"{md.stem}_assets"):
+        beside = [md.with_suffix(suffix) for suffix in (".source.json", *blocks.SUFFIXES.values())]
+        for target in (md, *beside, md.parent / f"{md.stem}_assets"):
             artifacts.append((tuple(part.casefold() for part in target.parts), pdf))
     artifacts.sort()
     for (previous, first), (current, second) in zip(artifacts, artifacts[1:]):
@@ -297,6 +299,15 @@ def main() -> int:
         ),
     )
     parser.add_argument(
+        "--format",
+        choices=["markdown", *blocks.SUFFIXES],
+        default="markdown",
+        help=(
+            "what to write: markdown; json adds NAME.blocks.json with every block, "
+            "its page and its place; chunks adds NAME.chunks.jsonl for search (RAG)"
+        ),
+    )
+    parser.add_argument(
         "--cpu-limit",
         type=int,
         default=50,
@@ -373,6 +384,8 @@ def main() -> int:
         parser.error("--cpu-limit must be from 1 to 100")
     if args.quality in native.ENGINES and args.quality not in native.packages():
         parser.error(f"--quality {args.quality} is only there for Linux x86-64; use --quality python")
+    if args.format != "markdown" and choose_quality(args.quality, python_options) == "python":
+        parser.error(f"--format {args.format} needs --quality light, standard or best, which are there for Linux x86-64")
     if args.batch_size is not None and args.batch_size < 1:
         parser.error("--batch-size must be at least 1")
     if args.reload_models_every < 1:
@@ -391,6 +404,12 @@ def main() -> int:
         parser.error("no PDF files found in the selected inputs")
     pending = [(pdf, relative) for pdf, relative in pairs
                if args.force or not (output_dir / relative.with_suffix(".md")).exists()]
+    # Markdown that is there may have hand edits, so it is not made again for the file beside it.
+    incomplete = [] if args.force or args.format == "markdown" else [
+        relative for _, relative in pairs if (output_dir / relative.with_suffix(".md")).exists()
+        and not (output_dir / relative.with_suffix(blocks.SUFFIXES[args.format])).exists()]
+    for relative in incomplete:
+        print(f"no {args.format} for {relative}: its Markdown exists; --force makes both again", file=sys.stderr)
     print(f"Found {len(pairs)} PDF(s); {len(pending)} pending; processing sequentially", flush=True)
     if args.dry_run:
         for pdf, relative in pairs:
@@ -400,18 +419,18 @@ def main() -> int:
         return 0
     if not pending:
         print("All reading copies already exist; use --force to regenerate.")
-        return 0
+        return 1 if incomplete else 0
     quality = choose_quality(args.quality, python_options)
     if quality != "python":
         print(f"Engine: {native.ENGINES[quality]}; at most {args.cpu_limit}% of the processor", flush=True)
         documents = [(pdf, output_dir / relative.with_suffix(".md")) for pdf, relative in pending]
         try:
             success = native.convert_all(documents, quality, args.quality == "auto", args.cpu_limit,
-                                         args.force_ocr, args.disable_ocr)
+                                         args.force_ocr, args.disable_ocr, args.format)
         except (OSError, ValueError) as error:
             print(f"failed: {error}", file=sys.stderr)
             return 1
-        return 0 if success else 1
+        return 0 if success and not incomplete else 1
     if not shutil.which("uvx"):
         parser.error("uvx is required for conversion; install uv from https://docs.astral.sh/uv/")
 

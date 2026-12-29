@@ -13,6 +13,7 @@ import zipfile
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skills/pdf-to-markdown/scripts"
 sys.path.insert(0, str(SCRIPTS))
+import blocks
 import convert
 import native
 import output_utils
@@ -242,6 +243,30 @@ class QualityTests(unittest.TestCase):
             self.assertEqual(convert.choose_quality("auto", True), "python")
             self.assertEqual(convert.choose_quality("light", False), "light")
 
+    def test_formats_need_the_small_programs_and_never_replace_markdown_silently(self):
+        pdf, out = self.root / "paper.pdf", self.root / "out"
+        pdf.write_bytes(b"%PDF")
+        out.mkdir()
+        (out / "paper.md").write_text("edited by hand")
+
+        def run(*args):
+            errors = io.StringIO()
+            with patch.object(sys, "argv", ["convert.py", str(pdf), "--output-dir", str(out), "--format", "json", *args]), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(errors):
+                try:
+                    return convert.main(), errors.getvalue()
+                except SystemExit as error:
+                    return error.code, errors.getvalue()
+
+        code, message = run("--quality", "python")
+        self.assertEqual(code, 2)
+        self.assertIn("--format json needs", message)
+        with patch.object(native, "packages", return_value={"light": ()}):
+            code, message = run("--quality", "light")
+        self.assertEqual(code, 1)
+        self.assertIn("--force", message)
+        self.assertEqual((out / "paper.md").read_text(), "edited by hand")
+
     def test_a_limit_takes_whole_cores_first(self):
         siblings = {0: "0,4", 1: "1,5", 2: "2,6", 3: "3,7", 4: "0,4", 5: "1,5", 6: "2,6", 7: "3,7"}
         self.assertEqual(native.share(list(range(8)), siblings.get, 50), [0, 1, 2, 3])
@@ -273,7 +298,9 @@ class QualityTests(unittest.TestCase):
                 with patch.object(native.urllib.request, "urlopen", side_effect=AssertionError):
                     self.assertEqual(native.install("light"), programs)
 
-    def convert(self, results, may_go_lighter=True):
+    structured: dict = {"pages": []}
+
+    def convert(self, results, may_go_lighter=True, form="markdown"):
         """Runs convert_all with stand-ins for the programs; returns its result and what was started."""
         pdf = self.root / "paper.pdf"
         pdf.write_bytes(b"%PDF")
@@ -286,6 +313,7 @@ class QualityTests(unittest.TestCase):
                 with zipfile.ZipFile(command[command.index("--output") + 1], "w") as files:
                     files.writestr("markdown.md", "# Paper\n![](images/figure.webp)\n")
                     files.writestr("images/figure.webp", "image")
+                    files.writestr("structured_content.json", json.dumps(self.structured))
             elif code == 0:
                 out = Path(command[command.index("--output_dir") + 1]) / "paper"
                 out.mkdir()
@@ -296,7 +324,7 @@ class QualityTests(unittest.TestCase):
                 patch.object(native, "limiter", return_value=None), \
                 patch.object(native.subprocess, "run", side_effect=run), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            done = native.convert_all([(pdf, self.root / "out/paper.md")], "standard", may_go_lighter, 50, False, False)
+            done = native.convert_all([(pdf, self.root / "out/paper.md")], "standard", may_go_lighter, 50, False, False, form)
         return done, started
 
     def test_pictures_come_out_of_the_archive(self):
@@ -310,6 +338,78 @@ class QualityTests(unittest.TestCase):
         self.assertEqual(self.convert([1, 0]), (True, ["mineru-kit", "marker_single"]))
         self.assertEqual(json.loads((self.root / "out/paper.source.json").read_text())["settings"]["quality"], "light")
         self.assertEqual(self.convert([1], may_go_lighter=False), (False, ["mineru-kit"]))
+
+
+    def test_a_format_adds_its_file_and_a_later_run_takes_it_away(self):
+        document = {"pages": [{"page_idx": 0, "blocks": [
+            {"type": "doc_title", "bbox": [0, 0, 1, 0.1], "level": 1, "content": "Paper"},
+            {"type": "image", "bbox": [0, 0.1, 1, 0.5], "content": "", "image_source": "images/figure.webp",
+             "captions": [{"content": "Figure 1."}]}]}]}
+        self.structured = document
+        self.assertEqual(self.convert([0], form="chunks"), (True, ["mineru-kit"]))
+        out = self.root / "out"
+        [chunk] = [json.loads(line) for line in (out / "paper.chunks.jsonl").read_text().splitlines()]
+        self.assertEqual(chunk["images"], ["paper_assets/figure.webp"])
+        self.assertTrue((out / chunk["images"][0]).is_file())
+        self.assertEqual(chunk["source"], "paper.pdf")
+        (out / "paper.blocks.json").write_text("the user's own")
+        self.assertEqual(self.convert([0])[0], True)
+        self.assertFalse((out / "paper.chunks.jsonl").exists())
+        self.assertEqual((out / "paper.blocks.json").read_text(), "the user's own")
+
+    def test_a_result_without_blocks_keeps_the_old_output(self):
+        self.assertTrue(self.convert([0])[0])
+        self.structured = {}
+        self.assertFalse(self.convert([0], form="json", may_go_lighter=False)[0])
+        self.assertTrue((self.root / "out/paper.md").is_file())
+        self.assertFalse((self.root / "out/paper.blocks.json").exists())
+
+
+class BlockTests(unittest.TestCase):
+    @staticmethod
+    def text(text, page=1, **more):
+        return {"page": page, "type": "text", "bbox": [0, 0, 1, 1], "text": text, **more}
+
+    def heading(self, text, level):
+        return self.text(text, type="heading", level=level)
+
+    def test_a_paragraph_goes_on_past_a_figure_and_a_page_number(self):
+        [chunk] = blocks.chunks([
+            self.text("It re-"), self.text("Figure 1.", type="figure"), self.text("1", type="footer"),
+            self.text("ports this.", page=2, continues_previous=True)])
+        self.assertEqual(chunk["text"], "It reports this.\n\nFigure 1.")
+        self.assertEqual(chunk["pages"], [1, 2])
+
+    def test_chunks_end_at_headings_and_know_those_above(self):
+        found = blocks.chunks([self.heading("Paper", 1), self.heading("Method", 2), self.text("a"),
+                               self.heading("Results", 2), self.text("b")])
+        self.assertEqual([c["text"] for c in found], ["# Paper\n\n## Method\n\na", "## Results\n\nb"])
+        self.assertEqual([c["headings"] for c in found], [["Paper", "Method"], ["Paper", "Results"]])
+
+    def test_long_text_is_divided_without_loss_and_tables_stay_whole(self):
+        sentences = " ".join(f"Sentence number {i} is here." for i in range(300))
+        table = "<table>" + "<tr><td>1. 2</td></tr>" * 300 + "</table>"
+        found = blocks.chunks([self.text(sentences), self.text(table, type="table")])
+        self.assertEqual(found[-1]["text"], table)
+        self.assertTrue(all(len(c["text"]) <= blocks.CHUNK_CHARACTERS for c in found[:-1]))
+        self.assertEqual(" ".join(c["text"] for c in found[:-1]).split(), sentences.split())
+
+    def test_marker_blocks_have_the_real_page_and_place(self):
+        document = {"page_info": {"3": {"bbox": [0, 0, 600, 800]}}, "blocks": [
+            {"id": "/page/3/SectionHeader/0", "block_type": "SectionHeader", "page": 16, "bbox": [60, 80, 300, 160],
+             "html": "<h3>A &lt; B</h3>", "images": {}},
+            {"id": "/page/3/FigureGroup/9", "block_type": "FigureGroup", "page": 16, "bbox": [0, 0, 600, 800],
+             "html": "<p><img src='x'></p><p>Figure 1.</p>", "images": {"/page/3/Figure/7": "..."}}]}
+        heading, figure = blocks.from_marker(document, {"_page_3_Figure_7.jpeg": "paper_assets/_page_3_Figure_7.jpeg"})
+        self.assertEqual(heading, {"page": 4, "type": "heading", "bbox": [0.1, 0.1, 0.5, 0.2], "text": "A < B", "level": 3})
+        self.assertEqual((figure["text"], figure["image"]), ("Figure 1.", "paper_assets/_page_3_Figure_7.jpeg"))
+
+    def test_marker_html_becomes_markdown_text_with_tables_as_they_are(self):
+        self.assertEqual(blocks.html_text('<p>If <math>a < b</math></p><ul><li>one</li><li>x<sup>2</sup></li></ul>'),
+                         "If $a < b$\n- one\n- x<sup>2</sup>")
+        self.assertEqual(blocks.html_text('<p><math display="block">x</math></p>'), "$$x$$")
+        table = '<table><tr><td colspan="2">a &lt; b</td></tr></table>'
+        self.assertEqual(blocks.html_text(table), table)
 
 
 if __name__ == "__main__":

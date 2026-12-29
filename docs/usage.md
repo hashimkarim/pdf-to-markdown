@@ -67,6 +67,7 @@ checkout path is embedded in the scripts.
 | --- | --- |
 | `--quality NAME` | `auto`, `light`, `standard`, `best` or `python` |
 | `--cpu-limit PERCENT` | Most of the processor to use, default 50; not for `python` |
+| `--format NAME` | `markdown`, or also `json` or `chunks` ([Formats](#formats)); not for `python` |
 | `--force` | Regenerate an existing reading copy; inspect hand edits first |
 | `--force-ocr` | OCR every page when the embedded character map/text is defective; with `python` it also improves equation-heavy papers, at 1.1–1.7× the time |
 | `--require-gpu` | Fail if the pinned environment cannot use CUDA |
@@ -92,6 +93,43 @@ flags. Contradictory OCR options are rejected. Keep the pinned version unless
 you intentionally test an override: this worker calls the 1.10.1 Python API.
 The pin selects Marker itself, not a lock of every transitive dependency.
 
+## Formats
+
+The Markdown, its images and the provenance record are always written. A format
+adds one file, which looks the same whichever quality made it.
+
+`--format json` adds `paper.blocks.json`: `source`, `source_sha256` and `blocks` in
+reading order.
+
+```json
+{"page": 4, "type": "heading", "bbox": [0.08, 0.36, 0.3, 0.38], "text": "3.1. Residual Learning", "level": 2}
+```
+
+- `page` counts from 1. `bbox` is left, top, right and bottom as parts of the page.
+- `type` is `heading`, `text`, `list`, `table`, `figure`, `equation`, `caption`,
+  `footnote`, `code`, `header` or `footer`.
+- `text` is Markdown with LaTeX. Tables are HTML, which keeps joined cells.
+- `image` is the picture of a figure, beside the file. `continues_previous` marks
+  the rest of a paragraph that began in another column or on another page.
+
+`--format chunks` adds `paper.chunks.jsonl`, with one chunk on each line, ready to
+be embedded:
+
+```json
+{"id": "1e0651b6810e-10", "source": "paper.pdf", "pages": [3], "headings": ["Paper", "3.1. Residual Learning"], "text": "…", "images": []}
+```
+
+- A chunk ends at a heading or at 2,000 characters, about 500 tokens. Longer
+  paragraphs are divided after a sentence. Tables, equations and code stay whole,
+  so a chunk with a large table can be longer.
+- Page headers, footers and page numbers are left out. A paragraph that goes on
+  after a figure or on the next page is joined.
+- `id` starts with the checksum of the PDF, so it is unique among documents.
+
+With `light`, a format takes about twice the time, because the program writes one
+format at a time. Changes that you make to the Markdown do not reach these files. A
+later run with `--force` and without the format removes the file it had made.
+
 ## Outputs and verification
 
 ```text
@@ -100,6 +138,8 @@ reading-copies/
   paper_assets/
     figure.png
   paper.source.json
+  paper.blocks.json    with --format json
+  paper.chunks.jsonl   with --format chunks
 ```
 
 The sidecar records a source path relative to the output directory, original

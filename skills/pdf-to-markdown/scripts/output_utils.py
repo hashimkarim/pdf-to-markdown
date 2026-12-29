@@ -12,13 +12,18 @@ import tempfile
 from datetime import datetime, timezone
 from urllib.parse import quote, unquote, urlsplit
 
+import blocks
+
 IMAGE_REF_RE = re.compile(r"!\[([^\]]*)\]\(\s*(?:<([^>\n]*)>|((?:[^()\n]|\([^()\n]*\))+))\s*\)")
 BROKEN_SUP_RE = re.compile(r"<sup>&</sup>lt;sup>([^<\n]+)</sup>")
 DUPLICATE_TABLE_SEPARATOR_RE = re.compile(r"(?m)^(\|[-:| ]+\|)\n(?:\1\n)+")
 
 
-def copy_markdown(src_md: Path, dest_md: Path) -> int:
-    """Copy only referenced local images, keeping destinations relative and valid."""
+def copy_markdown(src_md: Path, dest_md: Path, placed: dict[str, str] | None = None) -> int:
+    """Copy only referenced local images, keeping destinations relative and valid.
+
+    `placed` gets where each image went, by its path beside the source.
+    """
     text = src_md.read_text(encoding="utf-8")
     root = src_md.parent.resolve()
     assets = dest_md.parent / f"{dest_md.stem}_assets"
@@ -44,14 +49,16 @@ def copy_markdown(src_md: Path, dest_md: Path) -> int:
                 number += 1
             names.add(name.casefold())
             shutil.copy2(source, assets / name)
-            copied[source] = quote(f"{assets.name}/{name}", safe="/() -_.")
-        return f"![{alt}](<{copied[source]}>)"
+            copied[source] = f"{assets.name}/{name}"
+        return f"![{alt}](<{quote(copied[source], safe='/() -_.')}>)"
 
     dest_md.parent.mkdir(parents=True, exist_ok=True)
     text = IMAGE_REF_RE.sub(replace, text)
     text = BROKEN_SUP_RE.sub(r"<sup>\1</sup>", text)
     text = DUPLICATE_TABLE_SEPARATOR_RE.sub(r"\1\n", text)
     dest_md.write_text(text, encoding="utf-8")
+    if placed is not None:
+        placed.update((source.relative_to(root).as_posix(), target) for source, target in copied.items())
     return len(copied)
 
 
@@ -63,11 +70,25 @@ def source_checksum(pdf: Path) -> str:
     return digest.hexdigest()
 
 
-def publish_output(src_md: Path, dest_md: Path, pdf: Path, settings: dict) -> int:
-    """Prepare everything before replacing old output; restore it on a write failure."""
+def previous_format(dest_md: Path) -> str | None:
+    """The format that the last conversion added beside the Markdown."""
+    try:
+        return json.loads(dest_md.with_suffix(".source.json").read_text(encoding="utf-8"))["settings"].get("format")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def publish_output(src_md: Path, dest_md: Path, pdf: Path, settings: dict, read_blocks=None) -> int:
+    """Prepare everything before replacing old output; restore it on a write failure.
+
+    With `settings["format"]`, `read_blocks` gives the blocks for the file beside the Markdown.
+    """
     dest_md.parent.mkdir(parents=True, exist_ok=True)
     targets = (dest_md, dest_md.parent / f"{dest_md.stem}_assets",
-               dest_md.with_suffix(".source.json"))
+               dest_md.with_suffix(".source.json"),
+               # One of an earlier conversion would no longer fit the Markdown.
+               *(dest_md.with_suffix(blocks.SUFFIXES[form])
+                 for form in dict.fromkeys((settings.get("format"), previous_format(dest_md))) if form in blocks.SUFFIXES))
     for index, target in enumerate(targets):
         if target.is_symlink():
             raise ValueError(f"refusing to replace a symlink output: {target}")
@@ -76,18 +97,24 @@ def publish_output(src_md: Path, dest_md: Path, pdf: Path, settings: dict) -> in
     with tempfile.TemporaryDirectory(prefix=".marker-publish-", dir=dest_md.parent) as tmp:
         stage = Path(tmp)
         staged_md = stage / dest_md.name
-        count = copy_markdown(src_md, staged_md)
+        images: dict[str, str] = {}
+        count = copy_markdown(src_md, staged_md, images)
+        checksum = source_checksum(pdf)
         try:
             relative_pdf = Path(os.path.relpath(pdf, dest_md.parent)).as_posix()
         except ValueError:  # Different Windows drives: retain identity without leaking a home path.
             relative_pdf = None
         record = {
             "schema": 1, "source_pdf": relative_pdf, "source_filename": pdf.name,
-            "source_sha256": source_checksum(pdf),
+            "source_sha256": checksum,
             "converted_at": datetime.now(timezone.utc).isoformat(),
             "settings": settings, "quality_check": "not-reviewed",
         }
         (stage / targets[2].name).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+        if read_blocks:
+            form = settings["format"]
+            (stage / dest_md.with_suffix(blocks.SUFFIXES[form]).name).write_text(
+                blocks.render(form, read_blocks(images), pdf.name, checksum), encoding="utf-8")
         saved: list[tuple[Path, Path]] = []
         published: list[Path] = []
         try:
