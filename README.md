@@ -15,7 +15,7 @@ these, and your agent can choose another:
 
 | `--quality` | Runs | Score | Five long documents | Memory |
 | --- | --- | --- | --- | --- |
-| `light` | [marker-rs](https://github.com/hashimkarim/marker-rs), `fast` | 65.9 | 23 s | 2.8 GB |
+| `light` | [marker-rs](https://github.com/hashimkarim/marker-rs), `fast` | 71.0 | 2 min | 3.0 GB |
 | `standard` | [mineru-rs](https://github.com/hashimkarim/mineru-rs), `basic` | 73.1 | 7 min | 3.3 GB |
 | `best` | mineru-rs, `standard`; needs a graphics card | 80.0 | – | – |
 | `python` | [Marker](https://github.com/datalab-to/marker) 1.10.1, on an 8 GB GPU | 71.5 | 14 min | 8.4 GB |
@@ -48,7 +48,8 @@ That loses a lot in technical documents:
 | Source record | Checksum and settings per file | None |
 
 The trade-off: models are downloaded on first use, and it is slower. MarkItDown
-scores 28.7 on the same pages and takes 26 s for all 210, where `light` takes 159.
+scores 28.7 on the same pages and takes 26 s for all 210, where `light` takes 17 minutes, most of them for
+equations.
 
 ## Install
 

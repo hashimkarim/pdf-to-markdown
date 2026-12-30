@@ -333,7 +333,7 @@ class QualityTests(unittest.TestCase):
 
     structured: dict = {"pages": []}
 
-    def convert(self, results, may_go_lighter=True, form="markdown"):
+    def convert(self, results, may_go_lighter=True, form="markdown", quality="standard"):
         """Runs convert_all with stand-ins for the programs; returns its result and what was started."""
         pdf = self.root / "paper.pdf"
         pdf.write_bytes(b"%PDF")
@@ -357,7 +357,7 @@ class QualityTests(unittest.TestCase):
                 patch.object(native, "limiter", return_value={}), \
                 patch.object(native.subprocess, "run", side_effect=run), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            done = native.convert_all([(pdf, self.root / "out/paper.md")], "standard", may_go_lighter, 50, False, False, form)
+            done = native.convert_all([(pdf, self.root / "out/paper.md")], quality, may_go_lighter, 50, False, False, form)
         return done, started
 
     def test_pictures_come_out_of_the_archive(self):
@@ -389,6 +389,11 @@ class QualityTests(unittest.TestCase):
         self.assertEqual(self.convert([0])[0], True)
         self.assertFalse((out / "paper.chunks.jsonl").exists())
         self.assertEqual((out / "paper.blocks.json").read_text(), "the user's own")
+
+    def test_best_is_tried_once_more_after_a_crash_only(self):
+        self.assertEqual(self.convert([-11, 0], quality="best"), (True, ["mineru-kit"] * 2))
+        self.assertEqual(self.convert([-11, -11], quality="best", may_go_lighter=False), (False, ["mineru-kit"] * 2))
+        self.assertEqual(self.convert([1], quality="best", may_go_lighter=False), (False, ["mineru-kit"]))
 
     def test_a_result_without_blocks_keeps_the_old_output(self):
         self.assertTrue(self.convert([0])[0])

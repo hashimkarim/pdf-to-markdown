@@ -18,7 +18,7 @@ newer. `best` is only there for Linux, because the programs use no graphics card
 other systems.
 The wrapper downloads a pinned release once, checks its SHA-256, and keeps it in
 `~/.cache/pdf-to-markdown` (`CONVERT_PDFS_CACHE` changes that). The programs
-download their models at the first run: 0.1 GB for `light`, 0.4 GB for `standard`,
+download their models at the first run: 0.5 GB for `light`, 0.4 GB for `standard`,
 1.6 GB for `best`. `best` is meant for a graphics card with about 6 GB; without
 one it takes over a minute for each page.
 

@@ -22,30 +22,29 @@ from output_utils import publish_output
 
 GITHUB = "https://github.com/hashimkarim"
 MINERU = f"{GITHUB}/mineru-rs/releases/download/v4.5.6"
-MARKER = f"{GITHUB}/marker-rs/releases/download/v2.2.1"
-# The same programs for more systems. Their output on Linux did not change.
+MARKER = f"{GITHUB}/marker-rs/releases/download/v2.2.1-3"
+# The same program for more systems. Its output on Linux did not change.
 MINERU_2 = f"{MINERU}-2"
-MARKER_2 = f"{MARKER}-2"
 # (system, machine) -> quality -> archive and its SHA-256. Systems that are not
 # here use the Python pipeline.
 PACKAGES = {
     ("Linux", "x86_64"): {
-        "light": (f"{MARKER}/marker-rs-linux-x64.tar.gz", "66ed5a241c961aa7549d9c32f81ab5c9cecb12ce3dd1730d16a8d74008762664"),
+        "light": (f"{MARKER}/marker-rs-linux-x64.tar.gz", "4a555a4cf3f9bddbddf515833a1145b7f05fc3dabdd592623b4d8391cff669f3"),
         "standard": (f"{MINERU}/mineru-rs-linux-x64-cpu.tar.gz", "4a10cba7940b47edb93a90fa1763a6e4c394d6d7b8b6ee30a19bde5497036549"),
         "best": (f"{MINERU}/mineru-rs-linux-x64.tar.gz", "247167624cacd0507136968840d8b6688dafa6c8d703db4cc93bf952faf085dd"),
     },
     # Without `best`: it runs only on the processor there, which takes over a minute for a page.
     ("Darwin", "arm64"): {
-        "light": (f"{MARKER_2}/marker-rs-macos-arm64.tar.gz", "81e339d2ccdc7a7a52c39c4b953f9662a2af391cdec9d6be019d0fc0af4aaf26"),
+        "light": (f"{MARKER}/marker-rs-macos-arm64.tar.gz", "c786cd67624ac098cb755141be12f56143bc5a4ed33785b56a0c0410110e0682"),
         "standard": (f"{MINERU_2}/mineru-rs-macos-arm64.tar.gz", "a1dd5d420802cafff0da27c8b9df6ecc9d52dbf47739e8da20f32c8a1670c5f0"),
     },
     ("Windows", "AMD64"): {
-        "light": (f"{MARKER_2}/marker-rs-windows-x64.zip", "ba89c5b39d13eafdf0e73be17e7f599d4bb3a076d3ee82d16c45250819825467"),
+        "light": (f"{MARKER}/marker-rs-windows-x64.zip", "78688b1d467735d8428f86ce445bc64135f33d9e3f3118b35f33b6d29d8c1f0d"),
         "standard": (f"{MINERU_2}/mineru-rs-windows-x64.zip", "595d6a895a8754e2bd5ffcac635880ad29610e543e09ac47d21eb8ac83dccca5"),
     },
 }
-ENGINES = {"light": "marker-rs 2.2.1 fast", "standard": "mineru-rs 4.5.6 basic", "best": "mineru-rs 4.5.6 standard"}
-# `standard` took up to 4.5 GB on four cores (docs/PORT.md of mineru-rs), `light` 2.8.
+ENGINES = {"light": "marker-rs 2.2.1 fast, read_formulas", "standard": "mineru-rs 4.5.6 basic", "best": "mineru-rs 4.5.6 standard"}
+# `standard` took up to 4.5 GB on four cores (docs/PORT.md of mineru-rs), `light` 3.0.
 STANDARD_FREE_GIB = 5
 STANDARD_THREADS = 4
 
@@ -184,7 +183,8 @@ def command(quality: str, programs: Path, pdf: Path, out: Path, force_ocr: bool,
             output_format: str = "markdown", cpu_limit: int = 100) -> list[str]:
     if quality == "light":
         return [str(programs / "marker_single"), str(pdf), "--output_dir", str(out), "--disable_tqdm",
-                "--mode", "no_ocr" if disable_ocr else "fast", "--extract_figures", "--output_format", output_format,
+                "--mode", "no_ocr" if disable_ocr else "fast",
+                "--extract_figures", "--read_formulas", "--output_format", output_format,
                 *(["--force_ocr"] if force_ocr else []),
                 # On other systems the limiter does it.
                 *(["--cpu_limit", str(cpu_limit)] if sys.platform == "darwin" else [])]
@@ -217,6 +217,9 @@ def convert(pdf: Path, dest_md: Path, quality: str, cpu_limit: int, force_ocr: b
         limits = limiter(cpu_limit)
         for run in commands:
             result = subprocess.run(run, capture_output=True, encoding="utf-8", errors="replace", **limits)
+            if quality == "best" and result.returncode < 0:  # drivers of graphics cards crash now and then
+                print(f"again after a crash (signal {-result.returncode}): {pdf}", flush=True)
+                result = subprocess.run(run, capture_output=True, encoding="utf-8", errors="replace", **limits)
             if result.returncode:
                 print(f"failed: {pdf}\n{(result.stderr or result.stdout).strip()[-2000:]}", file=sys.stderr, flush=True)
                 return False
