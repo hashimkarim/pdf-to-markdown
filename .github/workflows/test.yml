@@ -44,7 +44,9 @@ jobs:
       - name: Convert a page with each program
         run: |
           mkdir "in put"
-          curl -sSLf --retry 3 -o "in put/sämple 中.pdf" https://raw.githubusercontent.com/hashimkarim/mineru-rs/v4.5.6-2/tools/sample.pdf
+          # curl on Windows cannot write this name itself
+          curl -sSLf --retry 3 -o sample.pdf https://raw.githubusercontent.com/hashimkarim/mineru-rs/v4.5.6-2/tools/sample.pdf
+          mv sample.pdf "in put/sämple 中.pdf"
           for quality in light standard; do
             python skills/pdf-to-markdown/scripts/convert.py "in put" --output-dir "out/$quality" --quality $quality --format chunks
             ls -l "out/$quality"
