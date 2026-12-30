@@ -15,8 +15,22 @@ from urllib.parse import quote, unquote, urlsplit
 import blocks
 
 IMAGE_REF_RE = re.compile(r"!\[([^\]]*)\]\(\s*(?:<([^>\n]*)>|((?:[^()\n]|\([^()\n]*\))+))\s*\)")
+# In a table, where Markdown images do not work.
+HTML_IMAGE_RE = re.compile(r'(<img\b[^>]*?\bsrc=")([^"]*)')
+CENTERED_RE = re.compile(r'<div style="text-align: center;">(.*?)</div>')
+ONLY_IMAGE_RE = re.compile(r'<img src="([^"]*)"[^>]*>')
+TABLE_STYLE_RE = re.compile(r"(<(?:table|th|td)\b[^>]*?)(?: border=1)? style='[^']*'")
 BROKEN_SUP_RE = re.compile(r"<sup>&</sup>lt;sup>([^<\n]+)</sup>")
 DUPLICATE_TABLE_SEPARATOR_RE = re.compile(r"(?m)^(\|[-:| ]+\|)\n(?:\1\n)+")
+
+
+def without_styles(text: str) -> str:
+    """The Markdown of PaddleOCR-VL without the HTML that only makes it look nice."""
+    def centered(match: re.Match[str]) -> str:
+        image = ONLY_IMAGE_RE.fullmatch(match[1].strip())
+        return f"![](<{image[1]}>)" if image else match[1]
+
+    return TABLE_STYLE_RE.sub(r"\1", CENTERED_RE.sub(centered, text))
 
 
 def copy_markdown(src_md: Path, dest_md: Path, placed: dict[str, str] | None = None) -> int:
@@ -30,16 +44,7 @@ def copy_markdown(src_md: Path, dest_md: Path, placed: dict[str, str] | None = N
     copied: dict[Path, str] = {}
     names: set[str] = set()
 
-    def replace(match: re.Match[str]) -> str:
-        alt, angle, plain = match.groups()
-        target = (angle if angle is not None else plain).strip()
-        if target.startswith("#") or urlsplit(target).scheme in {"http", "https", "data"}:
-            return match.group(0)
-        source = (root / unquote(target)).resolve()
-        if not source.is_relative_to(root):
-            raise ValueError(f"image escapes the conversion directory: {target}")
-        if not source.is_file():
-            raise FileNotFoundError(f"missing extracted image: {target}")
+    def copy(source: Path) -> str:
         if source not in copied:
             assets.mkdir(parents=True, exist_ok=True)
             name = source.name
@@ -50,10 +55,30 @@ def copy_markdown(src_md: Path, dest_md: Path, placed: dict[str, str] | None = N
             names.add(name.casefold())
             shutil.copy2(source, assets / name)
             copied[source] = f"{assets.name}/{name}"
-        return f"![{alt}](<{quote(copied[source], safe='/() -_.')}>)"
+        return copied[source]
+
+    def replace(match: re.Match[str]) -> str:
+        alt, angle, plain = match.groups()
+        target = (angle if angle is not None else plain).strip()
+        if target.startswith("#") or urlsplit(target).scheme in {"http", "https", "data"}:
+            return match.group(0)
+        source = (root / unquote(target)).resolve()
+        if not source.is_relative_to(root):
+            raise ValueError(f"image escapes the conversion directory: {target}")
+        if not source.is_file():
+            raise FileNotFoundError(f"missing extracted image: {target}")
+        return f"![{alt}](<{quote(copy(source), safe='/() -_.')}>)"
+
+    def replace_html(match: re.Match[str]) -> str:
+        # The model may have made up the name, which is no reason to fail.
+        source = (root / unquote(match[2])).resolve()
+        if urlsplit(match[2]).scheme or not source.is_relative_to(root) or not source.is_file():
+            return match[0]
+        return match[1] + quote(copy(source))
 
     dest_md.parent.mkdir(parents=True, exist_ok=True)
     text = IMAGE_REF_RE.sub(replace, text)
+    text = HTML_IMAGE_RE.sub(replace_html, text)
     text = BROKEN_SUP_RE.sub(r"<sup>\1</sup>", text)
     text = DUPLICATE_TABLE_SEPARATOR_RE.sub(r"\1\n", text)
     dest_md.write_text(text, encoding="utf-8")

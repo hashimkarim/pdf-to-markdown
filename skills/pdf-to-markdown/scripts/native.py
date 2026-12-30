@@ -18,7 +18,7 @@ import urllib.request
 import zipfile
 
 import blocks
-from output_utils import publish_output
+from output_utils import publish_output, without_styles
 
 GITHUB = "https://github.com/hashimkarim"
 MINERU = f"{GITHUB}/mineru-rs/releases/download/v4.5.6"
@@ -32,8 +32,9 @@ PACKAGES = {
         "light": (f"{MARKER}/marker-rs-linux-x64.tar.gz", "4a555a4cf3f9bddbddf515833a1145b7f05fc3dabdd592623b4d8391cff669f3"),
         "standard": (f"{MINERU}/mineru-rs-linux-x64-cpu.tar.gz", "4a10cba7940b47edb93a90fa1763a6e4c394d6d7b8b6ee30a19bde5497036549"),
         "best": (f"{MINERU}/mineru-rs-linux-x64.tar.gz", "247167624cacd0507136968840d8b6688dafa6c8d703db4cc93bf952faf085dd"),
+        "scans": (f"{MINERU}-3/mineru-rs-linux-x64.tar.gz", "acbc0148f1d513730c80246aa4efe5fe9508897efb1ef52f2b39a5a3dfd2b195"),
     },
-    # Without `best`: it runs only on the processor there, which takes over a minute for a page.
+    # Without `best` and `scans`: they run only on the processor there, which takes over a minute for a page.
     ("Darwin", "arm64"): {
         "light": (f"{MARKER}/marker-rs-macos-arm64.tar.gz", "c786cd67624ac098cb755141be12f56143bc5a4ed33785b56a0c0410110e0682"),
         "standard": (f"{MINERU_2}/mineru-rs-macos-arm64.tar.gz", "a1dd5d420802cafff0da27c8b9df6ecc9d52dbf47739e8da20f32c8a1670c5f0"),
@@ -43,7 +44,9 @@ PACKAGES = {
         "standard": (f"{MINERU_2}/mineru-rs-windows-x64.zip", "595d6a895a8754e2bd5ffcac635880ad29610e543e09ac47d21eb8ac83dccca5"),
     },
 }
-ENGINES = {"light": "marker-rs 2.2.1 fast, read_formulas", "standard": "mineru-rs 4.5.6 basic", "best": "mineru-rs 4.5.6 standard"}
+ENGINES = {"light": "marker-rs 2.2.1 fast, read_formulas", "standard": "mineru-rs 4.5.6 basic", "best": "mineru-rs 4.5.6 standard",
+           "scans": "mineru-rs 4.5.6 paddle"}
+TIERS = {"standard": "basic", "best": "standard", "scans": "paddle"}
 # `standard` took up to 4.5 GB on four cores (docs/PORT.md of mineru-rs), `light` 3.0.
 STANDARD_FREE_GIB = 5
 STANDARD_THREADS = 4
@@ -188,7 +191,7 @@ def command(quality: str, programs: Path, pdf: Path, out: Path, force_ocr: bool,
                 *(["--force_ocr"] if force_ocr else []),
                 # On other systems the limiter does it.
                 *(["--cpu_limit", str(cpu_limit)] if sys.platform == "darwin" else [])]
-    return [str(programs / "mineru-kit"), "parse", str(pdf), "--tier", "basic" if quality == "standard" else "standard",
+    return [str(programs / "mineru-kit"), "parse", str(pdf), "--tier", TIERS[quality],
             "--format", "zip", "--output", str(out / "result.zip"),
             "--ocr-mode", "ocr" if force_ocr else "txt" if disable_ocr else "auto"]
 
@@ -217,7 +220,7 @@ def convert(pdf: Path, dest_md: Path, quality: str, cpu_limit: int, force_ocr: b
         limits = limiter(cpu_limit)
         for run in commands:
             result = subprocess.run(run, capture_output=True, encoding="utf-8", errors="replace", **limits)
-            if quality == "best" and result.returncode < 0:  # drivers of graphics cards crash now and then
+            if quality in ("best", "scans") and result.returncode < 0:  # drivers of graphics cards crash now and then
                 print(f"again after a crash (signal {-result.returncode}): {pdf}", flush=True)
                 result = subprocess.run(run, capture_output=True, encoding="utf-8", errors="replace", **limits)
             if result.returncode:
@@ -230,6 +233,8 @@ def convert(pdf: Path, dest_md: Path, quality: str, cpu_limit: int, force_ocr: b
         if not markdown:
             print(f"failed: no Markdown for {pdf}", file=sys.stderr, flush=True)
             return False
+        if quality == "scans":
+            markdown[0].write_text(without_styles(markdown[0].read_text(encoding="utf-8")), encoding="utf-8")
         try:
             assets = publish_output(markdown[0], dest_md, pdf, {
                 "engine": ENGINES[quality], "quality": quality,

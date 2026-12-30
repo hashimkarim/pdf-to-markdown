@@ -6,6 +6,7 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
+from urllib.parse import quote
 
 SUFFIXES = {"json": ".blocks.json", "chunks": ".chunks.jsonl"}
 # About 500 tokens, which every common embedding model takes.
@@ -110,6 +111,8 @@ def from_mineru(document: dict, images: dict[str, str]) -> list[dict]:
         for item in page["blocks"]:
             kind = MINERU_TYPES.get(item["type"], "text")
             text = item["content"].strip()
+            for file, place in images.items():  # those in tables
+                text = text.replace(f'src="{file}"', f'src="{quote(place)}"')
             if kind == "equation" and text:
                 text = f"$$\n{text}\n$$"
             notes = [note["content"].strip() for key in ("captions", "footnotes") for note in item.get(key) or []]

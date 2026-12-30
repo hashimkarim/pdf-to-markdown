@@ -17,18 +17,20 @@ these, and your agent can choose another:
 | --- | --- | --- | --- | --- |
 | `light` | [marker-rs](https://github.com/hashimkarim/marker-rs), `fast` | 71.0 | 2 min | 3.0 GB |
 | `standard` | [mineru-rs](https://github.com/hashimkarim/mineru-rs), `basic` | 73.1 | 7 min | 3.3 GB |
-| `best` | mineru-rs, `standard`; needs a graphics card | 80.0 | – | – |
+| `best` | mineru-rs, `standard`; needs a graphics card | 79.9 | 8 min | 4.2 GB on the card |
+| `scans` | mineru-rs, `paddle`, for old scans; needs a graphics card | 81.8 | 26 min | 3.6 GB on the card |
 | `python` | [Marker](https://github.com/datalab-to/marker) 1.10.1, on an 8 GB GPU | 71.5 | 14 min | 8.4 GB |
 
 The score is out of 100, on 210 pages of
 [olmOCR-Bench](https://huggingface.co/datasets/allenai/olmOCR-bench). `light` and
 `standard` were measured on a 16-thread laptop without its graphics card, using
 half of the processor, which is their default limit. The five documents have 292
-pages together. The score of `best` is mineru-rs's own measurement.
+pages together. `best` and `scans` used the 8 GB graphics card of that laptop. On old
+scans alone `scans` gets 47.1 and `best` 37.9; on the rest they are about level.
 [bench/RESULTS.md](bench/RESULTS.md) has the details and other converters.
 
 `light` and `standard` run on Linux and Windows (x86-64) and on macOS with Apple
-silicon, `best` only on Linux. Other computers, such as Macs with Intel
+silicon, `best` and `scans` only on Linux. Other computers, such as Macs with Intel
 processors, use `python`. Nothing is uploaded anywhere.
 
 ## Why not MarkItDown?
@@ -107,6 +109,7 @@ where it started as the PDF step of a thesis workflow.
 MIT. The programs and models it downloads have their own licences. The models of
 `light` and `python` are Datalab's: free for personal use and research, but not for
 companies with more than 5 million US dollars in yearly revenue or funding, or
-for competitors of Datalab. `standard` and `best` are under
+for competitors of Datalab. `standard`, `best` and `scans` are under
 [MinerU's licence](https://github.com/hashimkarim/mineru-rs/blob/main/LICENSE.md),
-which has a limit only for very large companies.
+which has a limit only for very large companies. The model that reads for `scans` is
+[PaddleOCR-VL 1.8](https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF), Apache-2.0.

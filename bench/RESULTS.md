@@ -25,6 +25,16 @@ The row name is `<converter>-<device>`.
   without equations take as long as before. The rows are `skill-light-formulas-cpu`,
   which is what `skill-light` runs now, and `skill-light-cpu` without the option.
   The laptop was also doing other work, so these times are not exact.
+- **`best` and `scans` need a graphics card** and were measured on it on 30
+  December: `best` (mineru-rs, tier `standard`) scores 79.9 ± 2.0 and `scans`
+  (mineru-rs, tier `paddle`, which follows PaddleOCR-VL 1.8) 81.8 ± 1.9. Compared
+  page by page, `scans` is 2.0 higher, with a 95% interval from −0.5 to 4.6, so
+  that may be chance. On old scans it is 9.2 higher (1.9 to 18.1), and that is what
+  it is for. The single pages took both about as long, but whole documents took
+  `scans` 1.2 to 6 times as long: 1,563 s for the five. For `best`, the driver of
+  the graphics card crashed on the Census report. A second try worked and took
+  251 s, which makes about 504 s for all five; the table shows the first try. The
+  skill now tries a file once more after such a crash.
 - **The earlier pipeline's accuracy is mid-table.** On a 210-page sample of
   olmOCR-Bench it scores 71.5 ± 2.3. MinerU 4.4.6's `standard` tier (79.3)
   and Marker 2.2.1 `balanced` (78.5) are clearly better; MinerU `basic`
@@ -60,6 +70,8 @@ scores: for example, olmOCR-Bench's published 76.1 for Marker 1.10.1 uses
 
 | Converter | Overall (95% CI) | arXiv math | scan math | tables | old scans | headers/footers | multi-column | tiny text | baseline | math tests | table tests | order tests | images |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| skill-scans-gpu | **81.8** ± 1.9 | 81.8 | 80.3 | 85.4 | 47.1 | 91.9 | 76.5 | 91.6 | 99.5 | 80.8 | 85.3 | 62.3 | 101 |
+| skill-best-gpu | **79.9** ± 2.0 | 77.0 | 81.6 | 82.3 | 37.9 | 91.9 | 78.2 | 91.6 | 98.5 | 80.2 | 82.2 | 62.9 | 95 |
 | mineru-standard-gpu | **79.3** ± 1.9 | 76.4 | 77.7 | 81.1 | 37.9 | 97.3 | 74.8 | 90.6 | 98.5 | 77.3 | 81.0 | 60.5 | 94 |
 | marker2-balanced-vulkan-gpu | **78.5** ± 2.0 | 80.6 | 77.2 | 79.3 | 37.9 | 91.9 | 75.6 | 85.6 | 100.0 | 78.2 | 79.1 | 61.7 | 57 |
 | skill-force-ocr-batch16-gpu | **74.5** ± 2.1 | 81.8 | 65.0 | 73.8 | 32.0 | 83.8 | 72.3 | 89.1 | 98.5 | 70.0 | 73.6 | 58.1 | 96 |
@@ -139,6 +151,8 @@ size, which `run.py` now does once per environment.
 | mineru-standard-gpu | 209/210 | 814 s | 814 s | 94 | 2.8 GB | 4.0 GB | 622 MB | 5.3 GB |
 | oar-indra-math-cpu | 210/210 | 283 s | 191 s | 0 | 2.0 GB | – | 77 MB | 97 MB |
 | pymupdf4llm-cpu | 209/210 | 725 s | 724 s | 288 | 525 MB | – | 255 MB | – |
+| skill-best-gpu | 210/210 | 1858 s | 1856 s | 95 | 1.4 GB | 3.1 GB | none | 1.6 GB |
+| skill-scans-gpu | 210/210 | 1978 s | 1978 s | 101 | 2.4 GB | 3.4 GB | none | 2.1 GB |
 | skill-light-formulas-cpu | 210/210 | 1033 s | 1031 s | 72 | 1.1 GB | – | none | 715 MB |
 | skill-light-cpu | 210/210 | 159 s | 157 s | 72 | 946 MB | – | none | 110 MB |
 | skill-standard-cpu | 210/210 | 1915 s | 1915 s | 93 | 2.9 GB | – | none | 409 MB |
@@ -162,6 +176,8 @@ size, which `run.py` now does once per environment.
 | mineru-standard-gpu | 5/5 | 624 s | 623 s | 51 | 4.8 GB | 4.8 GB | 622 MB | 5.3 GB |
 | oar-indra-math-cpu | 5/5 | 201 s | 149 s | 0 | 760 MB | – | 77 MB | 97 MB |
 | pymupdf4llm-cpu | 5/5 | 158 s | 155 s | 104 | 590 MB | – | 255 MB | – |
+| skill-best-gpu | 4/5 | 558 s | 253 s | 45 | 2.7 GB | 4.2 GB | none | 1.6 GB |
+| skill-scans-gpu | 5/5 | 1563 s | 1563 s | 62 | 1.7 GB | 3.6 GB | none | 2.1 GB |
 | skill-light-formulas-cpu | 5/5 | 123 s | 123 s | 49 | 3.0 GB | – | none | 715 MB |
 | skill-light-cpu | 5/5 | 23 s | 23 s | 49 | 2.8 GB | – | none | 110 MB |
 | skill-standard-cpu | 5/5 | 420 s | 414 s | 57 | 3.3 GB | – | none | 409 MB |
@@ -185,6 +201,8 @@ size, which `run.py` now does once per environment.
 | mineru-standard-gpu | 18 s | 267 s | 34 s | 199 s | 104 s |
 | oar-indra-math-cpu | 0 s | 149 s | 0 s | 0 s | 0 s |
 | pymupdf4llm-cpu | 6 s | 38 s | 21 s | 40 s | 50 s |
+| skill-best-gpu | 16 s | failed | 10 s | 119 s | 108 s |
+| skill-scans-gpu | 80 s | 590 s | 47 s | 714 s | 131 s |
 | skill-light-formulas-cpu | 7 s | 9 s | 1 s | 7 s | 98 s |
 | skill-light-cpu | 3 s | 8 s | 1 s | 8 s | 3 s |
 | skill-standard-cpu | 27 s | 130 s | 12 s | 156 s | 89 s |

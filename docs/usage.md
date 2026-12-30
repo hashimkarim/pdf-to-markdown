@@ -11,16 +11,22 @@ macOS (Apple silicon), or `light` if less than 5 GB of memory is free or there a
 `standard` fails on a file, that file is tried with `light`. On other systems, and
 if an option of the Python pipeline is given, it takes `python`.
 
-`light`, `standard` and `best` are programs of 47 to 74 MB from the releases of
+`light`, `standard`, `best` and `scans` are programs of 47 to 74 MB from the releases of
 [marker-rs](https://github.com/hashimkarim/marker-rs) and
 [mineru-rs](https://github.com/hashimkarim/mineru-rs). On Linux they need glibc 2.28 or
-newer. `best` is only there for Linux, because the programs use no graphics card on
+newer. `best` and `scans` are only there for Linux, because the programs use no graphics card on
 other systems.
 The wrapper downloads a pinned release once, checks its SHA-256, and keeps it in
 `~/.cache/pdf-to-markdown` (`CONVERT_PDFS_CACHE` changes that). The programs
 download their models at the first run: 0.5 GB for `light`, 0.4 GB for `standard`,
-1.6 GB for `best`. `best` is meant for a graphics card with about 6 GB; without
-one it takes over a minute for each page.
+1.6 GB for `best`, 2.2 GB for `scans`. `best` is meant for a graphics card with about
+6 GB and `scans` for one with about 4 GB; without one, `best` takes over a minute for
+each page. If either crashes, which drivers of graphics cards cause now and then, the
+file is tried once more.
+
+`scans` reads with PaddleOCR-VL 1.8 instead of MinerU's large model. It is better on
+old scans, but reads every region of a page as a picture, also where the PDF has
+good text, so a long document takes up to six times as long as with `best`.
 
 `--cpu-limit` keeps them to a share of the processor, 50% if not given, and other
 programs go first. With two threads for each core, 50% is one thread on every core.
@@ -69,7 +75,7 @@ checkout path is embedded in the scripts.
 
 | Option | Purpose |
 | --- | --- |
-| `--quality NAME` | `auto`, `light`, `standard`, `best` or `python` |
+| `--quality NAME` | `auto`, `light`, `standard`, `best`, `scans` or `python` |
 | `--cpu-limit PERCENT` | Most of the processor to use, default 50; not for `python` |
 | `--format NAME` | `markdown`, or also `json` or `chunks` ([Formats](#formats)); not for `python` |
 | `--force` | Regenerate an existing reading copy; inspect hand edits first |
@@ -79,7 +85,7 @@ checkout path is embedded in the scripts.
 | `--batch-size N` | Set the four constrained batch sizes; default 16 on a CUDA GPU with at least 7 GiB, otherwise (and with `--minimum-memory`) 1 |
 | `--reload-models-every N` | Reload after N sequential PDFs; default 10 |
 | `--legacy-per-document` | Load a new model process per PDF for diagnosis |
-| `--disable-ocr` | Explicitly rough text-layer fallback, unsuitable for scans |
+| `--disable-ocr` | Explicitly rough text-layer fallback, unsuitable for scans; not with `--quality scans` |
 | `--marker-package SPEC` | Explicit version override; compatibility must be tested |
 
 The options for batches, CUDA, reloading and the Marker package select `python`.

@@ -32,12 +32,13 @@ to it unless there is a reason below.
 | `light` | the computer is weak or busy, there are very many files, or several agents convert at once | about 3 GB of memory |
 | `standard` | tables, equations or scans matter | up to 4.5 GB of memory, 4 processor threads |
 | `best` | `standard` got hard pages wrong, and it is Linux with a graphics card | about 6 GB of graphics memory |
+| `scans` | the pages are old scans, such as typewritten or faded ones, and it is Linux with a graphics card | about 4 GB of graphics memory |
 | `python` | it is a Mac with an Intel processor or another system without the others, or an option of Marker 1.10.1 is needed | `uvx`; more memory; slow without a CUDA GPU |
 
 On Linux and Windows x86-64 and on Macs with Apple silicon, `auto` takes `standard`,
 or `light` if less than 5 GB of memory is free or there are fewer than 4 threads; if
 `standard` fails on a file, it tries that file with `light`. Elsewhere it takes
-`python`. The first run downloads the program (47 to 74 MB) and its models (0.4 to 1.6 GB).
+`python`. The first run downloads the program (47 to 74 MB) and its models (0.4 to 2.2 GB).
 
 - `--cpu-limit PERCENT` (default 50) keeps the conversion to that part of the
   processor, with low priority. Use 25 if the user is working on a small
@@ -45,6 +46,9 @@ or `light` if less than 5 GB of memory is free or there are fewer than 4 threads
   gets low priority.
 - `light` takes about half a second more for each equation, so a scan full of maths
   takes it as long as `standard`, which reads slightly more of them right.
+- `scans` reads old scans better than `best`, and other pages about as well, but a
+  long document takes it up to six times as long. Do not take it for a PDF with good text.
+  It cannot be combined with `--disable-ocr`.
 - The models of `light` and `python` are Datalab's. Their licence excludes companies
   with over 5 million US dollars in yearly revenue or funding, and competitors of
   Datalab. Say so if the use looks commercial, and offer `standard`.
@@ -57,7 +61,7 @@ or `light` if less than 5 GB of memory is free or there are fewer than 4 threads
 
 Only for `python`: `--require-gpu`, `--minimum-memory` after memory pressure,
 `--batch-size`, `--legacy-per-document` and `--marker-package`; any of them
-selects it. Do not start several `python` or `best` runs at once.
+selects it. Do not start several `python`, `best` or `scans` runs at once.
 
 ## Choose the format
 

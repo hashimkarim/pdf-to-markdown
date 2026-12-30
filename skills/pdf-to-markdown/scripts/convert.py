@@ -290,11 +290,11 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument(
         "--quality",
-        choices=["auto", "light", "standard", "best", "python"],
+        choices=["auto", "light", "standard", "best", "scans", "python"],
         default="auto",
         help=(
             "light: least memory; standard: scans, tables and equations on any "
-            "processor; best: needs a graphics card; python: Marker 1.10.1. "
+            "processor; best: needs a graphics card; scans: the same, for old scans; python: Marker 1.10.1. "
             "auto takes standard or light by free memory and processors"
         ),
     )
@@ -386,13 +386,15 @@ def main() -> int:
         parser.error(f"--quality {args.quality} is not there for this system; "
                      f"use {' or '.join([*native.packages(), 'python'])}")
     if args.format != "markdown" and choose_quality(args.quality, python_options) == "python":
-        parser.error(f"--format {args.format} needs --quality light, standard or best on a system that has them")
+        parser.error(f"--format {args.format} needs --quality light, standard, best or scans on a system that has them")
     if args.batch_size is not None and args.batch_size < 1:
         parser.error("--batch-size must be at least 1")
     if args.reload_models_every < 1:
         parser.error("--reload-models-every must be at least 1")
     if args.disable_ocr and args.force_ocr:
         parser.error("--disable-ocr cannot be combined with --force-ocr")
+    if args.quality == "scans" and args.disable_ocr:
+        parser.error("--quality scans always reads pages as pictures; take another one with --disable-ocr")
     if args.require_gpu and args.disable_ocr:
         parser.error("--require-gpu cannot be combined with --disable-ocr")
 

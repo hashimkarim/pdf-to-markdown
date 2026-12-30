@@ -332,6 +332,7 @@ class QualityTests(unittest.TestCase):
             self.assertEqual((native.install("light") / "marker_single.exe").read_text(), "program")
 
     structured: dict = {"pages": []}
+    markdown = "# Paper\n![](images/figure.webp)\n"
 
     def convert(self, results, may_go_lighter=True, form="markdown", quality="standard"):
         """Runs convert_all with stand-ins for the programs; returns its result and what was started."""
@@ -344,7 +345,7 @@ class QualityTests(unittest.TestCase):
             code = results[len(started) - 1]
             if code == 0 and "--output" in command:
                 with zipfile.ZipFile(command[command.index("--output") + 1], "w") as files:
-                    files.writestr("markdown.md", "# Paper\n![](images/figure.webp)\n")
+                    files.writestr("markdown.md", self.markdown)
                     files.writestr("images/figure.webp", "image")
                     files.writestr("structured_content.json", json.dumps(self.structured))
             elif code == 0:
@@ -390,7 +391,27 @@ class QualityTests(unittest.TestCase):
         self.assertFalse((out / "paper.chunks.jsonl").exists())
         self.assertEqual((out / "paper.blocks.json").read_text(), "the user's own")
 
+    def test_scans_writes_plain_markdown_and_finds_images_in_tables(self):
+        cell = "<td style='text-align: center; word-wrap: break-word;'>"
+        image = '<img src="images/figure.webp" alt="Image" width="19%" />'
+        self.markdown = (
+            f'<div style="text-align: center;">{image}</div>\n\n<div style="text-align: center;">Figure 1. A</div>\n\n'
+            f"<table border=1 style='margin: auto; word-wrap: break-word;'><tr>{cell}{image}</td>"
+            f'<td colspan="2">it\'s</td>{cell}<img src="images/made-up.webp"></td></tr></table>\n')
+        self.structured = {"pages": [{"page_idx": 0, "blocks": [
+            {"type": "table", "bbox": [0, 0, 1, 1], "content": f"<table><tr><td>{image}</td></tr></table>"}]}]}
+        self.assertEqual(self.convert([0], form="json", quality="scans"), (True, ["mineru-kit"]))
+        placed = '<img src="paper_assets/figure.webp" alt="Image" width="19%" />'
+        self.assertEqual((self.root / "out/paper.md").read_text(), (
+            "![](<paper_assets/figure.webp>)\n\nFigure 1. A\n\n"
+            f"<table><tr><td>{placed}</td><td colspan=\"2\">it's</td>"
+            '<td><img src="images/made-up.webp"></td></tr></table>\n'))
+        self.assertEqual([path.name for path in (self.root / "out/paper_assets").iterdir()], ["figure.webp"])
+        [block] = json.loads((self.root / "out/paper.blocks.json").read_text())["blocks"]
+        self.assertEqual(block["text"], f"<table><tr><td>{placed}</td></tr></table>")
+
     def test_best_is_tried_once_more_after_a_crash_only(self):
+        self.assertEqual(self.convert([-11, 0], quality="scans"), (True, ["mineru-kit"] * 2))
         self.assertEqual(self.convert([-11, 0], quality="best"), (True, ["mineru-kit"] * 2))
         self.assertEqual(self.convert([-11, -11], quality="best", may_go_lighter=False), (False, ["mineru-kit"] * 2))
         self.assertEqual(self.convert([1], quality="best", may_go_lighter=False), (False, ["mineru-kit"]))
